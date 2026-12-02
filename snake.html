@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Grid Snake — Pixel Arcade</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="index.html">PIXEL<span>ARCADE</span></a>
+    <nav aria-label="Main navigation">
+      <a href="index.html">Home</a><a href="pong.html">Pong</a><a href="breakout.html">Breaker</a>
+    </nav>
+  </header>
+  <main class="game-main">
+    <div class="game-heading">
+      <p class="eyebrow">ARCADE PROJECT 02</p>
+      <h1>Grid Snake</h1>
+      <p>Move with the arrow keys or WASD. Collect fruit and avoid the walls and your tail.</p>
+    </div>
+    <section class="game-panel">
+      <canvas id="game" width="600" height="400" aria-label="Snake game"></canvas>
+      <div class="game-info">
+        <span id="message">Press an arrow key or WASD to start.</span>
+        <span>Score: <strong id="score">0</strong> · Best: <strong id="best">0</strong></span>
+        <div class="game-actions"><button class="button" id="restart">New game</button></div>
+      </div>
+    </section>
+  </main>
+  <footer class="site-footer"><a href="index.html">Back to portfolio</a></footer>
+  <script>
+    const c = document.querySelector("#game"), x = c.getContext("2d");
+    const msg = document.querySelector("#message"), scoreEl = document.querySelector("#score");
+    const bestEl = document.querySelector("#best"), key = "pixel-arcade-snake-best";
+    const size = 20, cols = 30, rows = 20;
+    let snake, dir, next, food, score, timer, running;
+    let best = Number(localStorage.getItem(key) || 0); bestEl.textContent = best;
+
+    function placeFood() {
+      do { food = { x: Math.floor(Math.random() * cols), y: Math.floor(Math.random() * rows) }; }
+      while (snake.some(s => s.x === food.x && s.y === food.y));
+    }
+    function reset() {
+      clearInterval(timer);
+      snake = [{x: 15, y: 10}, {x: 14, y: 10}, {x: 13, y: 10}];
+      dir = {x: 1, y: 0}; next = dir; score = 0; running = true;
+      scoreEl.textContent = score; msg.textContent = "Collect the fruit!";
+      placeFood(); timer = setInterval(step, 115); draw();
+    }
+    function step() {
+      dir = next;
+      const head = {x: snake[0].x + dir.x, y: snake[0].y + dir.y};
+      const eating = head.x === food.x && head.y === food.y;
+      if (head.x < 0 || head.x >= cols || head.y < 0 || head.y >= rows ||
+          snake.slice(0, eating ? undefined : -1).some(s => s.x === head.x && s.y === head.y)) {
+        clearInterval(timer); running = false; msg.textContent = "Game over — start a new game.";
+        return;
+      }
+      snake.unshift(head);
+      if (eating) {
+        score++; scoreEl.textContent = score; placeFood();
+        if (score > best) { best = score; localStorage.setItem(key, best); bestEl.textContent = best; }
+      } else snake.pop();
+      draw();
+    }
+    function draw() {
+      x.fillStyle = "#0b101a"; x.fillRect(0, 0, c.width, c.height);
+      x.fillStyle = "#ff71b8"; x.fillRect(food.x * size + 3, food.y * size + 3, 14, 14);
+      snake.forEach((s, i) => {
+        x.fillStyle = i === 0 ? "#c7ff70" : "#74bd65";
+        x.fillRect(s.x * size + 1, s.y * size + 1, 18, 18);
+      });
+    }
+    addEventListener("keydown", e => {
+      const k = e.key.toLowerCase();
+      const directions = {
+        arrowup: [0,-1], w: [0,-1], arrowdown: [0,1], s: [0,1],
+        arrowleft: [-1,0], a: [-1,0], arrowright: [1,0], d: [1,0]
+      };
+      if (directions[k]) {
+        e.preventDefault();
+        if (!running) reset();
+        const [dx, dy] = directions[k];
+        if (dx !== -dir.x || dy !== -dir.y) next = {x: dx, y: dy};
+      }
+    });
+    document.querySelector("#restart").onclick = reset;
+    reset();
+  </script>
+</body>
+</html>
