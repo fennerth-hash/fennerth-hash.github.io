@@ -1,0 +1,192 @@
+:root {
+  color-scheme: dark;
+  --bg: #101522;
+  --panel: #191f30;
+  --panel-light: #232b40;
+  --text: #f4f3ee;
+  --muted: #a8b0c3;
+  --lime: #c7ff70;
+  --pink: #ff71b8;
+  --line: #343d54;
+  font-family: system-ui, -apple-system, Segoe UI, sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+html { scroll-behavior: smooth; }
+
+body {
+  margin: 0;
+  background:
+    radial-gradient(ellipse at 80% 0%, #31244a 0, transparent 38rem),
+    var(--bg);
+  color: var(--text);
+  line-height: 1.6;
+}
+
+a { color: inherit; }
+
+.site-header {
+  max-width: 1100px;
+  margin: auto;
+  padding: 20px 24px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.brand {
+  color: var(--lime);
+  text-decoration: none;
+  font-weight: 900;
+  letter-spacing: 1px;
+}
+
+.brand span { color: var(--text); }
+
+nav { display: flex; gap: 20px; }
+nav a { color: var(--muted); text-decoration: none; }
+nav a:hover, nav a:focus-visible { color: var(--lime); }
+
+main { max-width: 1100px; margin: auto; padding: 0 24px; }
+
+.hero { padding: 82px 0 68px; max-width: 700px; }
+.hero h1 {
+  margin: 10px 0;
+  font-size: clamp(2.8rem, 8vw, 5.6rem);
+  line-height: .98;
+  letter-spacing: -4px;
+}
+.hero h1 span { color: var(--lime); }
+.hero > p:not(.eyebrow) { max-width: 520px; color: var(--muted); }
+
+.eyebrow {
+  color: var(--pink);
+  font-size: .75rem;
+  font-weight: 800;
+  letter-spacing: 2px;
+}
+
+.button {
+  display: inline-block;
+  margin-top: 12px;
+  padding: 10px 16px;
+  color: #101522;
+  background: var(--lime);
+  border: 0;
+  border-radius: 7px;
+  text-decoration: none;
+  font-weight: 800;
+  cursor: pointer;
+}
+.button:hover { filter: brightness(1.1); }
+
+.section { padding: 38px 0; }
+.section h2 { margin: 0 0 20px; font-size: clamp(1.7rem, 4vw, 2.5rem); }
+
+.project-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.card {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+}
+
+.card-art {
+  min-height: 145px;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  font: 900 2rem/1.5 monospace;
+  color: var(--lime);
+  background: linear-gradient(135deg, #1f3b46, #29233f);
+}
+
+.art-snake { color: #87f7a1; background: linear-gradient(135deg, #183a39, #252340); }
+.art-breakout { color: #ffc870; background: linear-gradient(135deg, #3b2842, #202d49); }
+
+.card-body { padding: 18px; }
+.card-body h3 { margin: 0; font-size: 1.35rem; }
+.card-body p:not(.eyebrow) { color: var(--muted); }
+
+.about {
+  margin-top: 30px;
+  padding: 28px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.skills { display: flex; flex-wrap: wrap; gap: 8px; }
+.skills span {
+  padding: 4px 10px;
+  border-radius: 99px;
+  color: var(--lime);
+  background: var(--panel-light);
+  font-size: .9rem;
+}
+
+.extras { padding-left: 22px; color: var(--muted); }
+.extras li { margin: 7px 0; }
+
+.game-main { max-width: 850px; }
+.game-heading { padding: 40px 0 16px; }
+.game-heading h1 { margin: 0; font-size: clamp(2rem, 6vw, 3.5rem); }
+.game-heading p { color: var(--muted); }
+
+.game-panel {
+  padding: 16px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 7px;
+  background: #0b101a;
+  image-rendering: pixelated;
+}
+
+.game-info {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 12px;
+  color: var(--muted);
+}
+
+.game-info strong { color: var(--lime); }
+.game-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+
+.site-footer {
+  max-width: 1100px;
+  margin: 50px auto 0;
+  padding: 22px 24px;
+  color: var(--muted);
+  border-top: 1px solid var(--line);
+  font-size: .9rem;
+}
+
+@media (max-width: 720px) {
+  .project-grid { grid-template-columns: 1fr; }
+  .hero { padding-top: 55px; }
+}
+
+@media (max-width: 440px) {
+  .site-header { align-items: flex-start; flex-direction: column; }
+  nav { gap: 14px; }
+  main { padding: 0 16px; }
+  .about { padding: 20px; }
+}
