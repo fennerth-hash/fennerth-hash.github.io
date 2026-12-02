@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Brick Breaker — Pixel Arcade</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="index.html">PIXEL<span>ARCADE</span></a>
+    <nav aria-label="Main navigation">
+      <a href="index.html">Home</a><a href="pong.html">Pong</a><a href="snake.html">Snake</a>
+    </nav>
+  </header>
+  <main class="game-main">
+    <div class="game-heading">
+      <p class="eyebrow">ARCADE PROJECT 03</p>
+      <h1>Brick Breaker</h1>
+      <p>Move with ←/→ or A/D. You can also move the paddle with your mouse. Press Enter to start.</p>
+    </div>
+    <section class="game-panel">
+      <canvas id="game" width="800" height="500" aria-label="Brick breaker game"></canvas>
+      <div class="game-info">
+        <span id="message">Press Enter to start.</span>
+        <span>Score: <strong id="score">0</strong> · Best: <strong id="best">0</strong></span>
+        <div class="game-actions"><button class="button" id="start">Start / Restart</button></div>
+      </div>
+    </section>
+  </main>
+  <footer class="site-footer"><a href="index.html">Back to portfolio</a></footer>
+  <script>
+    const c = document.querySelector("#game"), x = c.getContext("2d");
+    const msg = document.querySelector("#message"), scoreEl = document.querySelector("#score");
+    const bestEl = document.querySelector("#best"), key = "pixel-arcade-breaker-best";
+    const keys = {};
+    let best = Number(localStorage.getItem(key) || 0); bestEl.textContent = best;
+    let paddle, ball, bricks, score, running, lives;
+
+    function reset(startNow = false) {
+      paddle = {x: 340, y: 465, w: 120, h: 12};
+      ball = {x: 400, y: 440, dx: 4, dy: -4, r: 8};
+      bricks = [];
+      for (let row = 0; row < 5; row++) {
+        for (let col = 0; col < 10; col++) {
+          bricks.push({x: 35 + col * 73, y: 55 + row * 30, w: 62, h: 18, alive: true, row});
+        }
+      }
+      score = 0; lives = 3; running = startNow;
+      scoreEl.textContent = score;
+      msg.textContent = startNow ? "Break the bricks!" : "Press Enter to start.";
+      draw();
+    }
+    function draw() {
+      x.fillStyle = "#0b101a"; x.fillRect(0, 0, 800, 500);
+      bricks.forEach(b => {
+        if (!b.alive) return;
+        x.fillStyle = ["#ff71b8", "#ffc870", "#c7ff70", "#71dcff", "#a78bfa"][b.row];
+        x.fillRect(b.x, b.y, b.w, b.h);
+      });
+      x.fillStyle = "#c7ff70"; x.fillRect(paddle.x, paddle.y, paddle.w, paddle.h);
+      x.fillStyle = "#f4f3ee"; x.beginPath(); x.arc(ball.x, ball.y, ball.r, 0, Math.PI * 2); x.fill();
+      x.fillStyle = "#a8b0c3"; x.font = "16px system-ui"; x.fillText("Lives: " + lives, 700, 25);
+      if (!running) return;
+
+      if (keys.arrowleft || keys.a) paddle.x -= 7;
+      if (keys.arrowright || keys.d) paddle.x += 7;
+      paddle.x = Math.max(0, Math.min(800 - paddle.w, paddle.x));
+      ball.x += ball.dx; ball.y += ball.dy;
+
+      if (ball.x < ball.r || ball.x > 800 - ball.r) ball.dx *= -1;
+      if (ball.y < ball.r) ball.dy *= -1;
+
+      if (ball.dy > 0 && ball.y + ball.r >= paddle.y &&
+          ball.x >= paddle.x && ball.x <= paddle.x + paddle.w) {
+        ball.dy = -Math.abs(ball.dy);
+        ball.dx = ((ball.x - (paddle.x + paddle.w / 2)) / (paddle.w / 2)) * 5;
+      }
+
+      for (const b of bricks) {
+        if (b.alive && ball.x > b.x && ball.x < b.x + b.w &&
+            ball.y - ball.r < b.y + b.h && ball.y + ball.r > b.y) {
+          b.alive = false; ball.dy *= -1;
+          score++; scoreEl.textContent = score;
+          if (score > best) {
+            best = score; localStorage.setItem(key, best); bestEl.textContent = best;
+          }
+          break;
+        }
+      }
+
+      if (ball.y > 500) {
+        lives--;
+        if (lives <= 0) { running = false; msg.textContent = "Game over — press Enter to restart."; }
+        else { ball = {x: 400, y: 440, dx: 4, dy: -4, r: 8}; }
+      }
+
+      if (bricks.every(b => !b.alive)) {
+        running = false; msg.textContent = "You cleared the board! Press Enter to play again.";
+      }
+    }
+    function loop() { draw(); requestAnimationFrame(loop); }
+    addEventListener("keydown", e => {
+      keys[e.key.toLowerCase()] = true;
+      if (["ArrowLeft", "ArrowRight", " "].includes(e.key)) e.preventDefault();
+      if (e.key === "Enter") reset(true);
+    });
+    addEventListener("keyup", e => keys[e.key.toLowerCase()] = false);
+    c.addEventListener("mousemove", e => {
+      const rect = c.getBoundingClientRect();
+      const mouseX = (e.clientX - rect.left) * (c.width / rect.width);
+      paddle.x = Math.max(0, Math.min(800 - paddle.w, mouseX - paddle.w / 2));
+    });
+    document.querySelector("#start").onclick = () => reset(true);
+    reset(); loop();
+  </script>
+</body>
+</html>
