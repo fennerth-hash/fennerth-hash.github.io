@@ -1,265 +1,86 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Neon Rift</title>
-  <style>
-    * { box-sizing: border-box; }
-
-    :root {
-      --bg: #080914;
-      --cyan: #67f6ee;
-      --pink: #fa54d5;
-      --muted: #85899f;
-    }
-
-    body {
-      margin: 0;
-      min-height: 100vh;
-      overflow: hidden;
-      color: #f4f5ff;
-      background:
-        radial-gradient(ellipse at 50% 48%, #15152a 0%, #0b0c19 44%, var(--bg) 78%);
-      font-family: Inter, ui-sans-serif, system-ui, -apple-system, sans-serif;
-    }
-
-    .screen {
-      min-height: 100vh;
-      display: grid;
-      grid-template-rows: auto 1fr auto;
-      padding: clamp(22px, 4vw, 54px);
-      position: relative;
-      isolation: isolate;
-    }
-
-    .screen::before {
-      content: "";
-      position: absolute;
-      inset: 0;
-      z-index: -1;
-      opacity: .3;
-      background-image: radial-gradient(#9ca3c9 0.7px, transparent 0.7px);
-      background-size: 32px 32px;
-      mask-image: linear-gradient(transparent, black 30%, black 70%, transparent);
-    }
-
-    header, footer {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 20px;
-      z-index: 2;
-    }
-
-    .brand {
-      font-size: 14px;
-      font-weight: 900;
-      letter-spacing: .2em;
-    }
-
-    .brand span { color: var(--cyan); }
-
-    .hud {
-      display: flex;
-      gap: clamp(18px, 4vw, 54px);
-      color: var(--muted);
-      font-size: 10px;
-      letter-spacing: .16em;
-      text-transform: uppercase;
-    }
-
-    .hud strong {
-      display: block;
-      margin-top: 6px;
-      color: #f5f6ff;
-      font-size: 14px;
-      letter-spacing: .08em;
-    }
-
-    main {
-      display: grid;
-      place-items: center;
-      position: relative;
-      min-height: 0;
-    }
-
-    .portal {
-      width: min(36vw, 330px);
-      aspect-ratio: 1;
-      position: absolute;
-      border: 1px solid rgba(103, 246, 238, .55);
-      border-radius: 50%;
-      transform: rotate(-24deg) scaleY(.72);
-      box-shadow:
-        0 0 24px rgba(103, 246, 238, .25),
-        inset 0 0 30px rgba(103, 246, 238, .13),
-        0 0 80px rgba(250, 84, 213, .1);
-      animation: pulse 4s ease-in-out infinite;
-    }
-
-    .portal::before, .portal::after {
-      content: "";
-      position: absolute;
-      inset: 12%;
-      border: 1px solid rgba(250, 84, 213, .7);
-      border-radius: 50%;
-      box-shadow: 0 0 24px rgba(250, 84, 213, .26);
-    }
-
-    .portal::after {
-      inset: 27%;
-      border-color: rgba(103, 246, 238, .65);
-    }
-
-    .beam {
-      position: absolute;
-      width: min(70vw, 700px);
-      height: 1px;
-      background: linear-gradient(90deg, transparent, var(--pink), var(--cyan), transparent);
-      filter: drop-shadow(0 0 8px var(--cyan));
-      transform: rotate(-16deg);
-      opacity: .65;
-    }
-
-    .beam.two {
-      transform: rotate(18deg);
-      opacity: .35;
-    }
-
-    .content {
-      z-index: 1;
-      text-align: center;
-      transform: translateY(10px);
-    }
-
-    .eyebrow {
-      color: var(--cyan);
-      font-size: 10px;
-      letter-spacing: .35em;
-      text-transform: uppercase;
-    }
-
-    h1 {
-      margin: 12px 0;
-      font-size: clamp(42px, 8vw, 86px);
-      line-height: .95;
-      letter-spacing: .08em;
-      text-shadow: 0 0 30px rgba(103, 246, 238, .2);
-    }
-
-    .subtitle {
-      margin: 0 0 30px;
-      color: #a6a9ba;
-      font-size: 13px;
-      letter-spacing: .1em;
-    }
-
-    .buttons {
-      display: flex;
-      justify-content: center;
-      flex-wrap: wrap;
-      gap: 12px;
-    }
-
-    button {
-      min-width: 124px;
-      padding: 12px 20px;
-      color: #e9faff;
-      background: rgba(15, 20, 37, .78);
-      border: 1px solid rgba(103, 246, 238, .45);
-      font: inherit;
-      font-size: 10px;
-      font-weight: 700;
-      letter-spacing: .18em;
-      cursor: pointer;
-      transition: .2s ease;
-    }
-
-    button:hover, button:focus-visible {
-      color: #071014;
-      background: var(--cyan);
-      box-shadow: 0 0 22px rgba(103, 246, 238, .4);
-      outline: none;
-    }
-
-    button.secondary {
-      border-color: rgba(180, 185, 210, .25);
-      color: #b3b7ca;
-    }
-
-    footer {
-      color: #74788d;
-      font-size: 9px;
-      letter-spacing: .14em;
-      text-transform: uppercase;
-    }
-
-    .status { color: var(--cyan); }
-
-    @keyframes pulse {
-      0%, 100% { opacity: .72; scale: .98; }
-      50% { opacity: 1; scale: 1.04; }
-    }
-
-    @media (max-width: 600px) {
-      .screen { padding: 22px; }
-      .hud { gap: 14px; font-size: 8px; }
-      .hud strong { font-size: 11px; }
-      .portal { width: 68vw; }
-      footer { font-size: 8px; }
-    }
-  </style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101522">
+  <title>Pixel Arcade — Game Developer Portfolio</title>
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <div class="screen">
-    <header>
-      <div class="brand">NEON <span>RIFT</span></div>
-      <div class="hud">
-        <div>Score<strong id="score">000000</strong></div>
-        <div>Time<strong id="timer">02:30</strong></div>
-        <div>Level<strong>01</strong></div>
+  <header class="site-header">
+    <a class="brand" href="index.html">PIXEL<span>ARCADE</span></a>
+    <nav aria-label="Main navigation">
+      <a href="index.html">Home</a>
+      <a href="#projects">Projects</a>
+      <a href="#about">About</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="hero">
+      <p class="eyebrow">JAVASCRIPT · CANVAS · GAME DESIGN</p>
+      <h1>Small games.<br><span>Big pixel energy.</span></h1>
+      <p>A collection of browser arcade games built with HTML, CSS, and JavaScript.</p>
+      <a class="button" href="#projects">Explore the games ↓</a>
+    </section>
+
+    <section class="section" id="projects">
+      <p class="eyebrow">THE ARCADE</p>
+      <h2>Playable projects</h2>
+      <div class="project-grid">
+        <article class="card">
+          <div class="card-art art-pong" aria-hidden="true">▮　●　▮</div>
+          <div class="card-body">
+            <p class="eyebrow">01 / REFLEX</p>
+            <h3>Neon Pong</h3>
+            <p>Keep the rally alive. Move your paddle and outlast the computer.</p>
+            <a class="button" href="pong.html">Play Pong</a>
+          </div>
+        </article>
+
+        <article class="card">
+          <div class="card-art art-snake" aria-hidden="true">▰▰▰　●</div>
+          <div class="card-body">
+            <p class="eyebrow">02 / ARCADE CLASSIC</p>
+            <h3>Grid Snake</h3>
+            <p>Collect glowing fruit, grow longer, and avoid your own tail.</p>
+            <a class="button" href="snake.html">Play Snake</a>
+          </div>
+        </article>
+
+        <article class="card">
+          <div class="card-art art-breakout" aria-hidden="true">▪ ▪ ▪<br>▪ ▪ ▪<br>　●<br>▰</div>
+          <div class="card-body">
+            <p class="eyebrow">03 / COLLISION</p>
+            <h3>Brick Breaker</h3>
+            <p>Guide the bouncing ball and clear every brick from the board.</p>
+            <a class="button" href="breakout.html">Play Breaker</a>
+          </div>
+        </article>
       </div>
-    </header>
+    </section>
 
-    <main>
-      <div class="portal"></div>
-      <div class="beam"></div>
-      <div class="beam two"></div>
+    <section class="section about" id="about">
+      <p class="eyebrow">ABOUT THIS PORTFOLIO</p>
+      <h2>Built for the browser</h2>
+      <p>This portfolio is a starter project for showcasing small web games. The games use the Canvas API, keyboard input, and browser localStorage for high scores.</p>
+      <p class="skills"><span>HTML</span><span>CSS</span><span>JavaScript</span><span>Canvas</span><span>GitHub Pages</span></p>
+      <p>Replace this section with your bio, GitHub profile, and links to your other projects.</p>
+    </section>
 
-      <section class="content">
-        <div class="eyebrow">A new signal is waiting</div>
-        <h1>NEON RIFT</h1>
-        <p class="subtitle">Enter the unknown. Find your way back.</p>
-        <div class="buttons">
-          <button id="play">PLAY</button>
-          <button class="secondary" id="settings">SETTINGS</button>
-          <button class="secondary" id="quit">QUIT</button>
-        </div>
-      </section>
-    </main>
+    <section class="section">
+      <p class="eyebrow">NEXT UP</p>
+      <h2>Ideas for future updates</h2>
+      <ul class="extras">
+        <li>Add a dev log describing bugs, fixes, and new features.</li>
+        <li>Add touch controls and sound options for mobile players.</li>
+        <li>Connect a custom domain through GitHub Pages settings.</li>
+        <li>Keep personal best scores in this browser with localStorage.</li>
+      </ul>
+    </section>
+  </main>
 
-    <footer>
-      <span>© 2026 Neon Rift</span>
-      <span class="status" id="status">SYSTEM READY</span>
-      <span>WASD / ARROWS TO MOVE</span>
-    </footer>
-  </div>
-
-  <script>
-    const status = document.getElementById("status");
-
-    document.getElementById("play").addEventListener("click", () => {
-      status.textContent = "INITIALIZING...";
-    });
-
-    document.getElementById("settings").addEventListener("click", () => {
-      status.textContent = "SETTINGS COMING SOON";
-    });
-
-    document.getElementById("quit").addEventListener("click", () => {
-      status.textContent = "READY TO CLOSE";
-    });
-  </script>
+  <footer class="site-footer">Made with HTML, CSS, JavaScript, and a little pixel magic.</footer>
 </body>
 </html>
