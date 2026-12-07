@@ -3,80 +3,349 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Neon Pong — Pixel Arcade</title>
-  <link rel="stylesheet" href="style.css">
+  <title>Neon Rift — Pong, remixed</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: system-ui, sans-serif;
+      background: #080b17;
+      color: #edf2ff;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      min-height: 100vh;
+      margin: 0;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+    }
+
+    main { width: min(900px, 100%); }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 14px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(1.5rem, 4vw, 2.3rem);
+      letter-spacing: .08em;
+    }
+
+    h1 span { color: #62f5d1; }
+
+    #score {
+      font-size: 1.2rem;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: .12em;
+    }
+
+    .arena {
+      position: relative;
+      overflow: hidden;
+      border: 1px solid #29334d;
+      border-radius: 14px;
+      background: #0c1122;
+      box-shadow: 0 0 50px #00e6c822;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+    }
+
+    #message {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-content: center;
+      gap: 10px;
+      text-align: center;
+      background: #080b1777;
+      backdrop-filter: blur(4px);
+    }
+
+    #message[hidden] { display: none; }
+
+    #message strong {
+      font-size: clamp(1.6rem, 5vw, 2.8rem);
+      color: #fff;
+    }
+
+    button {
+      justify-self: center;
+      padding: 10px 20px;
+      border: 0;
+      border-radius: 8px;
+      color: #07101a;
+      background: #62f5d1;
+      font: inherit;
+      font-weight: 750;
+      cursor: pointer;
+    }
+
+    button:hover { background: #a0ffe9; }
+
+    .help {
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin-top: 12px;
+      color: #aab5d0;
+      font-size: .9rem;
+    }
+
+    kbd {
+      padding: 2px 6px;
+      border: 1px solid #394563;
+      border-radius: 5px;
+      color: #edf2ff;
+    }
+  </style>
 </head>
 <body>
-  <header class="site-header">
-    <a class="brand" href="index.html">PIXEL<span>ARCADE</span></a>
-    <nav aria-label="Main navigation">
-      <a href="index.html">Home</a><a href="snake.html">Snake</a><a href="breakout.html">Breaker</a>
-    </nav>
-  </header>
-  <main class="game-main">
-    <div class="game-heading">
-      <p class="eyebrow">ARCADE PROJECT 01</p>
-      <h1>Neon Pong</h1>
-      <p>Move with W/S or ↑/↓. First to 5 points wins. Press Enter to start or restart.</p>
-    </div>
-    <section class="game-panel">
-      <canvas id="game" width="800" height="450" aria-label="Pong game"></canvas>
-      <div class="game-info">
-        <span id="message">Press Enter to start.</span>
-        <span>Best: <strong id="best">0</strong></span>
-        <div class="game-actions"><button class="button" id="start">Start / Restart</button></div>
-      </div>
-    </section>
-  </main>
-  <footer class="site-footer">Use the keyboard to play. <a href="index.html">Back to portfolio</a></footer>
-  <script>
-    const c = document.querySelector("#game"), x = c.getContext("2d");
-    const msg = document.querySelector("#message"), bestEl = document.querySelector("#best");
-    const key = "pixel-arcade-pong-best";
-    let best = Number(localStorage.getItem(key) || 0);
-    bestEl.textContent = best;
-    let p = 175, ai = 175, bx = 400, by = 225, vx = 5, vy = 3, score = 0, running = false;
-    const keys = {};
-    addEventListener("keydown", e => {
-      keys[e.key.toLowerCase()] = true;
-      if (["ArrowUp", "ArrowDown", " "].includes(e.key)) e.preventDefault();
-      if (e.key === "Enter") start();
-    });
-    addEventListener("keyup", e => keys[e.key.toLowerCase()] = false);
-    document.querySelector("#start").onclick = start;
+  <main>
+    <header>
+      <h1>NEON <span>RIFT</span></h1>
+      <div id="score" aria-label="Score">0 : 0</div>
+    </header>
 
-    function start() {
-      p = ai = 175; bx = 400; by = 225; vx = 5 * (Math.random() < .5 ? -1 : 1);
-      vy = 3; score = 0; running = true; msg.textContent = "Play!";
+    <div class="arena">
+      <canvas id="game" aria-label="Neon Rift Pong game"></canvas>
+      <div id="message">
+        <strong>Enter the Rift</strong>
+        <div>First to 7 wins. Watch the gravity well.</div>
+        <button id="start">Start match</button>
+      </div>
+    </div>
+
+    <div class="help">
+      <span>Move: <kbd>W</kbd>/<kbd>S</kbd> or <kbd>↑</kbd>/<kbd>↓</kbd></span>
+      <span>Dash: <kbd>Space</kbd> (one charge; recharges)</span>
+      <span>Player 2: <kbd>I</kbd>/<kbd>K</kbd> · <kbd>Esc</kbd> pause</span>
+    </div>
+  </main>
+
+  <script>
+    const canvas = document.querySelector("#game");
+    const ctx = canvas.getContext("2d");
+    const scoreEl = document.querySelector("#score");
+    const message = document.querySelector("#message");
+    const startButton = document.querySelector("#start");
+
+    const W = 960, H = 540;
+    canvas.width = W;
+    canvas.height = H;
+
+    const keys = new Set();
+    const paddleH = 112;
+    const players = [
+      { x: 34, y: H / 2 - paddleH / 2, score: 0, color: "#62f5d1", dash: 0 },
+      { x: W - 46, y: H / 2 - paddleH / 2, score: 0, color: "#ff5b9e", dash: 0 }
+    ];
+    const ball = { x: W / 2, y: H / 2, vx: 0, vy: 0, r: 10 };
+    const rift = { x: W / 2, y: H / 2, phase: 0 };
+
+    let active = false;
+    let lastTime = 0;
+    let pointPause = 0;
+
+    function updateScore() {
+      scoreEl.textContent = `${players[0].score} : ${players[1].score}`;
     }
-    function draw() {
-      x.clearRect(0, 0, 800, 450);
-      x.fillStyle = "#c7ff70"; x.fillRect(20, p, 12, 100);
-      x.fillStyle = "#ff71b8"; x.fillRect(768, ai, 12, 100);
-      x.fillStyle = "#343d54";
-      for (let y = 0; y < 450; y += 28) x.fillRect(398, y, 4, 15);
-      x.fillStyle = "#f4f3ee"; x.beginPath(); x.arc(bx, by, 9, 0, Math.PI * 2); x.fill();
-      x.fillStyle = "#f4f3ee"; x.font = "32px monospace"; x.fillText(score, 350, 48);
-      if (running) {
-        if (keys.w || keys.arrowup) p -= 6;
-        if (keys.s || keys.arrowdown) p += 6;
-        p = Math.max(0, Math.min(350, p));
-        ai += (by - (ai + 50)) * .055;
-        ai = Math.max(0, Math.min(350, ai));
-        bx += vx; by += vy;
-        if (by < 9 || by > 441) vy *= -1;
-        if (bx < 38 && bx > 20 && by > p && by < p + 100) { vx = Math.abs(vx) * 1.05; vy += (by - p - 50) * .06; }
-        if (bx > 762 && bx < 780 && by > ai && by < ai + 100) vx = -Math.abs(vx) * 1.05;
-        if (bx > 800) { score++; bx = 400; by = 225; vx = -5; }
-        if (bx < 0) { running = false; msg.textContent = "Computer scores. Press Enter to try again."; }
-        if (score >= 5) {
-          running = false; msg.textContent = "You win! Press Enter to play again.";
-          if (score > best) { best = score; localStorage.setItem(key, best); bestEl.textContent = best; }
+
+    function serve(direction = Math.random() < 0.5 ? -1 : 1) {
+      ball.x = W / 2;
+      ball.y = H / 2;
+      ball.vx = direction * 6;
+      ball.vy = (Math.random() * 2 - 1) * 3.5;
+    }
+
+    function resetMatch() {
+      players.forEach(p => p.score = 0);
+      updateScore();
+      serve();
+      active = true;
+      message.hidden = true;
+      lastTime = performance.now();
+    }
+
+    startButton.addEventListener("click", resetMatch);
+
+    window.addEventListener("keydown", e => {
+      if (["ArrowUp", "ArrowDown", " "].includes(e.key)) e.preventDefault();
+      keys.add(e.key.toLowerCase());
+
+      if (e.key === "Escape" && active) {
+        active = false;
+        message.hidden = false;
+        startButton.textContent = "Resume match";
+        message.querySelector("strong").textContent = "Paused";
+      }
+
+      if (e.code === "Space" && active) {
+        const p = players[0];
+        if (p.dash <= 0) {
+          p.dash = 0.45;
+          p.y += (keys.has("s") || keys.has("arrowdown") ? 1 : -1) * 85;
+          p.y = Math.max(0, Math.min(H - paddleH, p.y));
         }
       }
+
+      if ((e.key === "Enter" || e.key === " ") && !active) {
+        resetMatch();
+      }
+    });
+
+    window.addEventListener("keyup", e => keys.delete(e.key.toLowerCase()));
+
+    function movePaddle(p, up, down, dt, speed) {
+      if (keys.has(up)) p.y -= speed * dt;
+      if (keys.has(down)) p.y += speed * dt;
+      p.y = Math.max(0, Math.min(H - paddleH, p.y));
+      p.dash = Math.max(0, p.dash - dt);
+    }
+
+    function update(dt) {
+      rift.phase += dt;
+      if (!active) return;
+
+      movePaddle(players[0], "w", "s", dt, 430);
+      if (keys.has("arrowup")) players[0].y -= 430 * dt;
+      if (keys.has("arrowdown")) players[0].y += 430 * dt;
+      players[0].y = Math.max(0, Math.min(H - paddleH, players[0].y));
+
+      // Player two is a keyboard-controlled rival.
+      movePaddle(players[1], "i", "k", dt, 430);
+
+      if (pointPause > 0) {
+        pointPause -= dt;
+        if (pointPause <= 0) serve(ball.vx >= 0 ? 1 : -1);
+        return;
+      }
+
+      // The rift gently bends the ball when it passes nearby.
+      const dx = rift.x - ball.x;
+      const dy = rift.y - ball.y;
+      const distanceSq = dx * dx + dy * dy;
+      if (distanceSq < 145 * 145 && distanceSq > 1) {
+        const pull = 11500 / distanceSq;
+        ball.vx += dx * pull * dt;
+        ball.vy += dy * pull * dt;
+      }
+
+      ball.x += ball.vx * dt * 60;
+      ball.y += ball.vy * dt * 60;
+
+      if (ball.y - ball.r < 0 || ball.y + ball.r > H) {
+        ball.vy *= -1;
+        ball.y = Math.max(ball.r, Math.min(H - ball.r, ball.y));
+      }
+
+      for (const p of players) {
+        const hit = ball.x + ball.r > p.x &&
+          ball.x - ball.r < p.x + 12 &&
+          ball.y + ball.r > p.y &&
+          ball.y - ball.r < p.y + paddleH;
+
+        if (hit) {
+          const center = p.y + paddleH / 2;
+          const offset = (ball.y - center) / (paddleH / 2);
+          ball.vx = (p === players[0] ? 1 : -1) * Math.min(11, Math.abs(ball.vx) * 1.06 + 0.25);
+          ball.vy = offset * 6;
+          ball.x = p === players[0] ? p.x + 14 : p.x - ball.r;
+        }
+      }
+
+      if (ball.x < -ball.r || ball.x > W + ball.r) {
+        const winner = ball.x < 0 ? players[1] : players[0];
+        winner.score++;
+        updateScore();
+
+        if (winner.score >= 7) {
+          active = false;
+          message.hidden = false;
+          message.querySelector("strong").textContent =
+            winner === players[0] ? "Rift conquered!" : "Rival wins!";
+          startButton.textContent = "Play again";
+          return;
+        }
+
+        pointPause = 0.7;
+        ball.vx = ball.x < 0 ? 1 : -1;
+      }
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, W, H);
+      ctx.fillStyle = "#0c1122";
+      ctx.fillRect(0, 0, W, H);
+
+      // Center line
+      ctx.setLineDash([10, 14]);
+      ctx.strokeStyle = "#29334d";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(W / 2, 0);
+      ctx.lineTo(W / 2, H);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Animated gravity well
+      const pulse = 48 + Math.sin(rift.phase * 2) * 7;
+      const glow = ctx.createRadialGradient(W / 2, H / 2, 4, W / 2, H / 2, pulse);
+      glow.addColorStop(0, "#b75cffaa");
+      glow.addColorStop(.35, "#713bff55");
+      glow.addColorStop(1, "#713bff00");
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(W / 2, H / 2, pulse, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = "#b75cff99";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(W / 2, H / 2, 25 + Math.sin(rift.phase * 2) * 4, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Paddles
+      for (const p of players) {
+        ctx.shadowBlur = p.dash > 0 ? 28 : 16;
+        ctx.shadowColor = p.color;
+        ctx.fillStyle = p.color;
+        ctx.fillRect(p.x, p.y, 12, paddleH);
+      }
+
+      // Ball
+      ctx.shadowBlur = 22;
+      ctx.shadowColor = "#fff";
+      ctx.fillStyle = "#fff";
+      ctx.beginPath();
+      ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+
       requestAnimationFrame(draw);
     }
-    draw();
+
+    function loop(now) {
+      const dt = Math.min((now - lastTime) / 1000 || 0, 0.03);
+      lastTime = now;
+      update(dt);
+      requestAnimationFrame(loop);
+    }
+
+    serve();
+    requestAnimationFrame(draw);
+    requestAnimationFrame(loop);
   </script>
 </body>
 </html>
