@@ -693,13 +693,22 @@ select {
     setMessage("SPACE TO SERVE");
   }
 
-  function launchBall() {
-    if (state.spawnTimer <= 0 || Math.abs(ball.vx) + Math.abs(ball.vy) > 0) return;
-    const angle = (Math.random() * 0.65 - 0.325);
-    ball.vx = Math.cos(angle) * ball.speed * (Math.random() < 0.5 ? -1 : 1);
-    ball.vy = Math.sin(angle) * ball.speed;
-    setMessage("RALLY LIVE");
-  }
+function launchBall() {
+  // Don't launch again if the ball is already moving.
+  if (ball.vx !== 0 || ball.vy !== 0) return;
+
+  // A Space press can launch immediately; otherwise the countdown launches it.
+  state.spawnTimer = 0;
+
+  const angle = Math.random() * 0.65 - 0.325;
+  const direction = Math.random() < 0.5 ? -1 : 1;
+
+  ball.vx = Math.cos(angle) * ball.speed * direction;
+  ball.vy = Math.sin(angle) * ball.speed;
+
+  setMessage("RALLY LIVE");
+}
+
 
   function pauseGame() {
     if (!state.running || state.ended) return;
