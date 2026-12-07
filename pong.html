@@ -1,351 +1,265 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Neon Rift — Pong, remixed</title>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Neon Rift</title>
   <style>
-    :root {
-      color-scheme: dark;
-      font-family: system-ui, sans-serif;
-      background: #080b17;
-      color: #edf2ff;
-    }
-
     * { box-sizing: border-box; }
 
-    body {
-      min-height: 100vh;
-      margin: 0;
-      display: grid;
-      place-items: center;
-      padding: 24px;
+    :root {
+      --bg: #080914;
+      --cyan: #67f6ee;
+      --pink: #fa54d5;
+      --muted: #85899f;
     }
 
-    main { width: min(900px, 100%); }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      overflow: hidden;
+      color: #f4f5ff;
+      background:
+        radial-gradient(ellipse at 50% 48%, #15152a 0%, #0b0c19 44%, var(--bg) 78%);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, sans-serif;
+    }
 
-    header {
+    .screen {
+      min-height: 100vh;
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      padding: clamp(22px, 4vw, 54px);
+      position: relative;
+      isolation: isolate;
+    }
+
+    .screen::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      opacity: .3;
+      background-image: radial-gradient(#9ca3c9 0.7px, transparent 0.7px);
+      background-size: 32px 32px;
+      mask-image: linear-gradient(transparent, black 30%, black 70%, transparent);
+    }
+
+    header, footer {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 16px;
-      margin-bottom: 14px;
+      gap: 20px;
+      z-index: 2;
     }
 
-    h1 {
-      margin: 0;
-      font-size: clamp(1.5rem, 4vw, 2.3rem);
+    .brand {
+      font-size: 14px;
+      font-weight: 900;
+      letter-spacing: .2em;
+    }
+
+    .brand span { color: var(--cyan); }
+
+    .hud {
+      display: flex;
+      gap: clamp(18px, 4vw, 54px);
+      color: var(--muted);
+      font-size: 10px;
+      letter-spacing: .16em;
+      text-transform: uppercase;
+    }
+
+    .hud strong {
+      display: block;
+      margin-top: 6px;
+      color: #f5f6ff;
+      font-size: 14px;
       letter-spacing: .08em;
     }
 
-    h1 span { color: #62f5d1; }
-
-    #score {
-      font-size: 1.2rem;
-      font-variant-numeric: tabular-nums;
-      letter-spacing: .12em;
-    }
-
-    .arena {
-      position: relative;
-      overflow: hidden;
-      border: 1px solid #29334d;
-      border-radius: 14px;
-      background: #0c1122;
-      box-shadow: 0 0 50px #00e6c822;
-    }
-
-    canvas {
-      display: block;
-      width: 100%;
-      aspect-ratio: 16 / 9;
-    }
-
-    #message {
-      position: absolute;
-      inset: 0;
+    main {
       display: grid;
-      place-content: center;
-      gap: 10px;
-      text-align: center;
-      background: #080b1777;
-      backdrop-filter: blur(4px);
+      place-items: center;
+      position: relative;
+      min-height: 0;
     }
 
-    #message[hidden] { display: none; }
+    .portal {
+      width: min(36vw, 330px);
+      aspect-ratio: 1;
+      position: absolute;
+      border: 1px solid rgba(103, 246, 238, .55);
+      border-radius: 50%;
+      transform: rotate(-24deg) scaleY(.72);
+      box-shadow:
+        0 0 24px rgba(103, 246, 238, .25),
+        inset 0 0 30px rgba(103, 246, 238, .13),
+        0 0 80px rgba(250, 84, 213, .1);
+      animation: pulse 4s ease-in-out infinite;
+    }
 
-    #message strong {
-      font-size: clamp(1.6rem, 5vw, 2.8rem);
-      color: #fff;
+    .portal::before, .portal::after {
+      content: "";
+      position: absolute;
+      inset: 12%;
+      border: 1px solid rgba(250, 84, 213, .7);
+      border-radius: 50%;
+      box-shadow: 0 0 24px rgba(250, 84, 213, .26);
+    }
+
+    .portal::after {
+      inset: 27%;
+      border-color: rgba(103, 246, 238, .65);
+    }
+
+    .beam {
+      position: absolute;
+      width: min(70vw, 700px);
+      height: 1px;
+      background: linear-gradient(90deg, transparent, var(--pink), var(--cyan), transparent);
+      filter: drop-shadow(0 0 8px var(--cyan));
+      transform: rotate(-16deg);
+      opacity: .65;
+    }
+
+    .beam.two {
+      transform: rotate(18deg);
+      opacity: .35;
+    }
+
+    .content {
+      z-index: 1;
+      text-align: center;
+      transform: translateY(10px);
+    }
+
+    .eyebrow {
+      color: var(--cyan);
+      font-size: 10px;
+      letter-spacing: .35em;
+      text-transform: uppercase;
+    }
+
+    h1 {
+      margin: 12px 0;
+      font-size: clamp(42px, 8vw, 86px);
+      line-height: .95;
+      letter-spacing: .08em;
+      text-shadow: 0 0 30px rgba(103, 246, 238, .2);
+    }
+
+    .subtitle {
+      margin: 0 0 30px;
+      color: #a6a9ba;
+      font-size: 13px;
+      letter-spacing: .1em;
+    }
+
+    .buttons {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 12px;
     }
 
     button {
-      justify-self: center;
-      padding: 10px 20px;
-      border: 0;
-      border-radius: 8px;
-      color: #07101a;
-      background: #62f5d1;
+      min-width: 124px;
+      padding: 12px 20px;
+      color: #e9faff;
+      background: rgba(15, 20, 37, .78);
+      border: 1px solid rgba(103, 246, 238, .45);
       font: inherit;
-      font-weight: 750;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: .18em;
       cursor: pointer;
+      transition: .2s ease;
     }
 
-    button:hover { background: #a0ffe9; }
-
-    .help {
-      display: flex;
-      justify-content: space-between;
-      gap: 16px;
-      flex-wrap: wrap;
-      margin-top: 12px;
-      color: #aab5d0;
-      font-size: .9rem;
+    button:hover, button:focus-visible {
+      color: #071014;
+      background: var(--cyan);
+      box-shadow: 0 0 22px rgba(103, 246, 238, .4);
+      outline: none;
     }
 
-    kbd {
-      padding: 2px 6px;
-      border: 1px solid #394563;
-      border-radius: 5px;
-      color: #edf2ff;
+    button.secondary {
+      border-color: rgba(180, 185, 210, .25);
+      color: #b3b7ca;
+    }
+
+    footer {
+      color: #74788d;
+      font-size: 9px;
+      letter-spacing: .14em;
+      text-transform: uppercase;
+    }
+
+    .status { color: var(--cyan); }
+
+    @keyframes pulse {
+      0%, 100% { opacity: .72; scale: .98; }
+      50% { opacity: 1; scale: 1.04; }
+    }
+
+    @media (max-width: 600px) {
+      .screen { padding: 22px; }
+      .hud { gap: 14px; font-size: 8px; }
+      .hud strong { font-size: 11px; }
+      .portal { width: 68vw; }
+      footer { font-size: 8px; }
     }
   </style>
 </head>
 <body>
-  <main>
+  <div class="screen">
     <header>
-      <h1>NEON <span>RIFT</span></h1>
-      <div id="score" aria-label="Score">0 : 0</div>
+      <div class="brand">NEON <span>RIFT</span></div>
+      <div class="hud">
+        <div>Score<strong id="score">000000</strong></div>
+        <div>Time<strong id="timer">02:30</strong></div>
+        <div>Level<strong>01</strong></div>
+      </div>
     </header>
 
-    <div class="arena">
-      <canvas id="game" aria-label="Neon Rift Pong game"></canvas>
-      <div id="message">
-        <strong>Enter the Rift</strong>
-        <div>First to 7 wins. Watch the gravity well.</div>
-        <button id="start">Start match</button>
-      </div>
-    </div>
+    <main>
+      <div class="portal"></div>
+      <div class="beam"></div>
+      <div class="beam two"></div>
 
-    <div class="help">
-      <span>Move: <kbd>W</kbd>/<kbd>S</kbd> or <kbd>↑</kbd>/<kbd>↓</kbd></span>
-      <span>Dash: <kbd>Space</kbd> (one charge; recharges)</span>
-      <span>Player 2: <kbd>I</kbd>/<kbd>K</kbd> · <kbd>Esc</kbd> pause</span>
-    </div>
-  </main>
+      <section class="content">
+        <div class="eyebrow">A new signal is waiting</div>
+        <h1>NEON RIFT</h1>
+        <p class="subtitle">Enter the unknown. Find your way back.</p>
+        <div class="buttons">
+          <button id="play">PLAY</button>
+          <button class="secondary" id="settings">SETTINGS</button>
+          <button class="secondary" id="quit">QUIT</button>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <span>© 2026 Neon Rift</span>
+      <span class="status" id="status">SYSTEM READY</span>
+      <span>WASD / ARROWS TO MOVE</span>
+    </footer>
+  </div>
 
   <script>
-    const canvas = document.querySelector("#game");
-    const ctx = canvas.getContext("2d");
-    const scoreEl = document.querySelector("#score");
-    const message = document.querySelector("#message");
-    const startButton = document.querySelector("#start");
+    const status = document.getElementById("status");
 
-    const W = 960, H = 540;
-    canvas.width = W;
-    canvas.height = H;
-
-    const keys = new Set();
-    const paddleH = 112;
-    const players = [
-      { x: 34, y: H / 2 - paddleH / 2, score: 0, color: "#62f5d1", dash: 0 },
-      { x: W - 46, y: H / 2 - paddleH / 2, score: 0, color: "#ff5b9e", dash: 0 }
-    ];
-    const ball = { x: W / 2, y: H / 2, vx: 0, vy: 0, r: 10 };
-    const rift = { x: W / 2, y: H / 2, phase: 0 };
-
-    let active = false;
-    let lastTime = 0;
-    let pointPause = 0;
-
-    function updateScore() {
-      scoreEl.textContent = `${players[0].score} : ${players[1].score}`;
-    }
-
-    function serve(direction = Math.random() < 0.5 ? -1 : 1) {
-      ball.x = W / 2;
-      ball.y = H / 2;
-      ball.vx = direction * 6;
-      ball.vy = (Math.random() * 2 - 1) * 3.5;
-    }
-
-    function resetMatch() {
-      players.forEach(p => p.score = 0);
-      updateScore();
-      serve();
-      active = true;
-      message.hidden = true;
-      lastTime = performance.now();
-    }
-
-    startButton.addEventListener("click", resetMatch);
-
-    window.addEventListener("keydown", e => {
-      if (["ArrowUp", "ArrowDown", " "].includes(e.key)) e.preventDefault();
-      keys.add(e.key.toLowerCase());
-
-      if (e.key === "Escape" && active) {
-        active = false;
-        message.hidden = false;
-        startButton.textContent = "Resume match";
-        message.querySelector("strong").textContent = "Paused";
-      }
-
-      if (e.code === "Space" && active) {
-        const p = players[0];
-        if (p.dash <= 0) {
-          p.dash = 0.45;
-          p.y += (keys.has("s") || keys.has("arrowdown") ? 1 : -1) * 85;
-          p.y = Math.max(0, Math.min(H - paddleH, p.y));
-        }
-      }
-
-      if ((e.key === "Enter" || e.key === " ") && !active) {
-        resetMatch();
-      }
+    document.getElementById("play").addEventListener("click", () => {
+      status.textContent = "INITIALIZING...";
     });
 
-    window.addEventListener("keyup", e => keys.delete(e.key.toLowerCase()));
+    document.getElementById("settings").addEventListener("click", () => {
+      status.textContent = "SETTINGS COMING SOON";
+    });
 
-    function movePaddle(p, up, down, dt, speed) {
-      if (keys.has(up)) p.y -= speed * dt;
-      if (keys.has(down)) p.y += speed * dt;
-      p.y = Math.max(0, Math.min(H - paddleH, p.y));
-      p.dash = Math.max(0, p.dash - dt);
-    }
-
-    function update(dt) {
-      rift.phase += dt;
-      if (!active) return;
-
-      movePaddle(players[0], "w", "s", dt, 430);
-      if (keys.has("arrowup")) players[0].y -= 430 * dt;
-      if (keys.has("arrowdown")) players[0].y += 430 * dt;
-      players[0].y = Math.max(0, Math.min(H - paddleH, players[0].y));
-
-      // Player two is a keyboard-controlled rival.
-      movePaddle(players[1], "i", "k", dt, 430);
-
-      if (pointPause > 0) {
-        pointPause -= dt;
-        if (pointPause <= 0) serve(ball.vx >= 0 ? 1 : -1);
-        return;
-      }
-
-      // The rift gently bends the ball when it passes nearby.
-      const dx = rift.x - ball.x;
-      const dy = rift.y - ball.y;
-      const distanceSq = dx * dx + dy * dy;
-      if (distanceSq < 145 * 145 && distanceSq > 1) {
-        const pull = 11500 / distanceSq;
-        ball.vx += dx * pull * dt;
-        ball.vy += dy * pull * dt;
-      }
-
-      ball.x += ball.vx * dt * 60;
-      ball.y += ball.vy * dt * 60;
-
-      if (ball.y - ball.r < 0 || ball.y + ball.r > H) {
-        ball.vy *= -1;
-        ball.y = Math.max(ball.r, Math.min(H - ball.r, ball.y));
-      }
-
-      for (const p of players) {
-        const hit = ball.x + ball.r > p.x &&
-          ball.x - ball.r < p.x + 12 &&
-          ball.y + ball.r > p.y &&
-          ball.y - ball.r < p.y + paddleH;
-
-        if (hit) {
-          const center = p.y + paddleH / 2;
-          const offset = (ball.y - center) / (paddleH / 2);
-          ball.vx = (p === players[0] ? 1 : -1) * Math.min(11, Math.abs(ball.vx) * 1.06 + 0.25);
-          ball.vy = offset * 6;
-          ball.x = p === players[0] ? p.x + 14 : p.x - ball.r;
-        }
-      }
-
-      if (ball.x < -ball.r || ball.x > W + ball.r) {
-        const winner = ball.x < 0 ? players[1] : players[0];
-        winner.score++;
-        updateScore();
-
-        if (winner.score >= 7) {
-          active = false;
-          message.hidden = false;
-          message.querySelector("strong").textContent =
-            winner === players[0] ? "Rift conquered!" : "Rival wins!";
-          startButton.textContent = "Play again";
-          return;
-        }
-
-        pointPause = 0.7;
-        ball.vx = ball.x < 0 ? 1 : -1;
-      }
-    }
-
-    function draw() {
-      ctx.clearRect(0, 0, W, H);
-      ctx.fillStyle = "#0c1122";
-      ctx.fillRect(0, 0, W, H);
-
-      // Center line
-      ctx.setLineDash([10, 14]);
-      ctx.strokeStyle = "#29334d";
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(W / 2, 0);
-      ctx.lineTo(W / 2, H);
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      // Animated gravity well
-      const pulse = 48 + Math.sin(rift.phase * 2) * 7;
-      const glow = ctx.createRadialGradient(W / 2, H / 2, 4, W / 2, H / 2, pulse);
-      glow.addColorStop(0, "#b75cffaa");
-      glow.addColorStop(.35, "#713bff55");
-      glow.addColorStop(1, "#713bff00");
-      ctx.fillStyle = glow;
-      ctx.beginPath();
-      ctx.arc(W / 2, H / 2, pulse, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.strokeStyle = "#b75cff99";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(W / 2, H / 2, 25 + Math.sin(rift.phase * 2) * 4, 0, Math.PI * 2);
-      ctx.stroke();
-
-      // Paddles
-      for (const p of players) {
-        ctx.shadowBlur = p.dash > 0 ? 28 : 16;
-        ctx.shadowColor = p.color;
-        ctx.fillStyle = p.color;
-        ctx.fillRect(p.x, p.y, 12, paddleH);
-      }
-
-      // Ball
-      ctx.shadowBlur = 22;
-      ctx.shadowColor = "#fff";
-      ctx.fillStyle = "#fff";
-      ctx.beginPath();
-      ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.shadowBlur = 0;
-
-      requestAnimationFrame(draw);
-    }
-
-    function loop(now) {
-      const dt = Math.min((now - lastTime) / 1000 || 0, 0.03);
-      lastTime = now;
-      update(dt);
-      requestAnimationFrame(loop);
-    }
-
-    serve();
-    requestAnimationFrame(draw);
-    requestAnimationFrame(loop);
+    document.getElementById("quit").addEventListener("click", () => {
+      status.textContent = "READY TO CLOSE";
+    });
   </script>
 </body>
 </html>
