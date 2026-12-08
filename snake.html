@@ -1,771 +1,589 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Snake Worlds</title>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>High-Quality Snake</title>
 <style>
   :root {
-    color-scheme: dark;
-    --bg: #10151c;
-    --panel: #1a2430;
-    --line: #354657;
-    --text: #eef5fa;
-    --muted: #a8b6c4;
-    --green: #53d987;
-    --bright: #a2ff9b;
-    --red: #ff6570;
-    --gold: #ffd166;
+    --bg: #0f0f13;
+    --grid: #1a1a24;
+    --snake: #4ade80;
+    --snake-head: #22c55e;
+    --food: #f87171;
+    --power: #60a5fa;
+    --obstacle: #64748b;
+    --text: #e2e8f0;
+    --accent: #a78bfa;
   }
-  * { box-sizing: border-box; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
-    margin: 0;
-    min-height: 100vh;
-    background: radial-gradient(circle at top, #1d2a36, var(--bg) 65%);
+    background: var(--bg);
     color: var(--text);
-    font: 15px system-ui, sans-serif;
-    display: grid;
-    place-items: center;
-  }
-  main { width: min(96vw, 790px); padding: 14px 0 24px; text-align: center; }
-  h1 { margin: 0 0 4px; letter-spacing: .04em; }
-  .sub, .hint { color: var(--muted); }
-  .sub { margin: 0 0 14px; }
-  .panel {
-    background: #141d27d9;
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    padding: 10px;
-    margin: 9px auto;
-  }
-  .row {
+    font-family: 'Segoe UI', system-ui, sans-serif;
     display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-height: 100vh;
+    overflow: hidden;
+    user-select: none;
+  }
+  h1 {
+    margin: 12px 0 4px;
+    font-size: 1.8rem;
+    background: linear-gradient(90deg, #4ade80, #60a5fa);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  #ui {
+    display: flex;
+    gap: 24px;
+    margin-bottom: 8px;
+    font-size: 1.1rem;
     flex-wrap: wrap;
+    justify-content: center;
+  }
+  #canvas-wrap {
+    position: relative;
+    border: 3px solid #334155;
+    border-radius: 8px;
+    box-shadow: 0 0 30px rgba(74, 222, 128, 0.15);
+  }
+  canvas {
+    display: block;
+    background: var(--grid);
+    border-radius: 5px;
+  }
+  #overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(15, 15, 19, 0.85);
+    display: flex;
+    flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 9px;
+    border-radius: 5px;
+    text-align: center;
+    padding: 20px;
   }
-  label { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); }
-  select, button, input[type="text"] {
-    color: var(--text);
-    background: #202d3a;
-    border: 1px solid #465a6d;
+  #overlay.hidden { display: none; }
+  button {
+    background: var(--accent);
+    color: white;
+    border: none;
+    padding: 12px 28px;
+    font-size: 1.1rem;
     border-radius: 8px;
-    padding: 8px 10px;
-    font: inherit;
+    cursor: pointer;
+    margin: 8px;
+    transition: transform 0.15s, background 0.15s;
   }
-  button { cursor: pointer; }
-  button:hover { background: #2b3d4d; }
-  button.active { border-color: var(--green); color: var(--bright); }
-  input[type="checkbox"] { accent-color: var(--green); }
-  #game {
-    display: block;
-    width: min(94vw, 600px);
-    height: min(94vw, 600px);
-    margin: 10px auto;
-    border: 2px solid var(--line);
-    border-radius: 10px;
-    background: #121b24;
-    touch-action: none;
+  button:hover { transform: scale(1.05); background: #8b5cf6; }
+  .small { font-size: 0.9rem; opacity: 0.8; margin-top: 8px; }
+  #controls {
+    margin-top: 12px;
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    justify-content: center;
   }
-  .stats { gap: 18px; color: var(--muted); }
-  .stats strong { color: var(--text); }
-  #message { min-height: 1.4em; color: var(--bright); }
-  .hidden { display: none !important; }
-  .dpad {
-    width: 176px;
-    margin: 10px auto;
-    display: grid;
-    grid-template-columns: repeat(3, 54px);
-    gap: 4px;
+  select, input[type="range"] {
+    background: #1e293b;
+    color: white;
+    border: 1px solid #475569;
+    padding: 6px 10px;
+    border-radius: 6px;
   }
-  .dpad button { min-height: 43px; font-size: 19px; padding: 3px; }
-  .up { grid-column: 2; }
-  .left { grid-column: 1; grid-row: 2; }
-  .down { grid-column: 2; grid-row: 2; }
-  .right { grid-column: 3; grid-row: 2; }
-  #editorHelp { font-size: .9rem; }
-  .small { font-size: .88rem; }
-  @media (max-width: 500px) {
-    main { padding-top: 8px; }
-    .panel { padding: 8px 5px; }
+  .touch-controls {
+    display: none;
+    margin-top: 16px;
+    gap: 8px;
+  }
+  @media (max-width: 700px) {
+    .touch-controls { display: grid; grid-template-columns: repeat(3, 60px); }
+    .touch-btn {
+      width: 60px; height: 60px;
+      background: #334155;
+      border-radius: 12px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 1.5rem;
+      cursor: pointer;
+    }
   }
 </style>
 </head>
 <body>
-<main>
-  <h1>🐍 Snake Worlds</h1>
-  <p class="sub">Eat, grow, explore, and try not to run into yourself.</p>
-
-  <section class="panel row">
-    <label>Map
-      <select id="mapSelect">
-        <option value="open">Open Field</option>
-        <option value="box">The Box</option>
-        <option value="pillars">Pillars</option>
-        <option value="maze">Mini Maze</option>
-        <option value="custom">Custom Map</option>
-      </select>
-    </label>
-    <label>Mode
-      <select id="modeSelect">
-        <option value="classic">Classic</option>
-        <option value="timed">Timed — 90 seconds</option>
-      </select>
-    </label>
-    <label>Speed
-      <select id="speedSelect">
-        <option value="155">Chill</option>
-        <option value="115" selected>Normal</option>
-        <option value="78">Fast</option>
-        <option value="55">Expert</option>
-      </select>
-    </label>
-  </section>
-
-  <section class="panel row">
-    <label><input id="wrapToggle" type="checkbox"> Wrap through edges</label>
-    <label><input id="soundToggle" type="checkbox" checked> Sound</label>
-    <button id="editorButton">Map Editor</button>
-    <button id="saveMapButton" class="hidden">Save Map</button>
-    <button id="clearMapButton" class="hidden">Clear Map</button>
-  </section>
-
-  <section class="panel row stats">
-    <span>Score: <strong id="score">0</strong></span>
-    <span>Best: <strong id="best">0</strong></span>
-    <span>Time: <strong id="time">—</strong></span>
-    <span>Level: <strong id="level">1</strong></span>
-  </section>
-
-  <canvas id="game" width="600" height="600" aria-label="Snake game board"></canvas>
-
-  <section class="panel row">
-    <button id="startButton">Start / Restart</button>
-    <button id="pauseButton">Pause</button>
-    <button id="soundButton">Sound: On</button>
-  </section>
-
-  <div class="dpad" aria-label="Touch controls">
-    <button class="up" data-dir="up">▲</button>
-    <button class="left" data-dir="left">◀</button>
-    <button class="down" data-dir="down">▼</button>
-    <button class="right" data-dir="right">▶</button>
+  <h1>🐍 Snake Deluxe</h1>
+  <div id="ui">
+    <div>Score: <span id="score">0</span></div>
+    <div>High: <span id="high">0</span></div>
+    <div>Length: <span id="length">3</span></div>
+    <div>Mode: <span id="mode-label">Classic</span></div>
   </div>
 
-  <p id="message">Choose a map and press Start.</p>
-  <p id="editorHelp" class="hint hidden">
-    Editor: select Custom Map, then click cells to add or remove walls.
-    The snake and food cannot start inside a wall.
-  </p>
-  <p class="hint small">
-    Move: arrows or WASD · Pause: Space · Restart: Enter · Editor: click the board
-  </p>
-  <p class="hint small">
-    🟢 fruit +10 · 🟡 bonus +30 · 🔵 slow time · 🟣 shrink snake · Portals teleport
-  </p>
-</main>
+  <div id="canvas-wrap">
+    <canvas id="game" width="600" height="600"></canvas>
+    <div id="overlay">
+      <h2 id="title">Snake Deluxe</h2>
+      <p id="message">Arrow keys / WASD to move<br>Space to pause</p>
+      <button id="start-btn">Start Game</button>
+      <div class="small">Choose options below, then start</div>
+    </div>
+  </div>
+
+  <div id="controls">
+    <label>Mode:
+      <select id="mode">
+        <option value="classic">Classic</option>
+        <option value="walls">Obstacles</option>
+        <option value="portal">Portals</option>
+        <option value="speed">Speed Run</option>
+      </select>
+    </label>
+    <label>Theme:
+      <select id="theme">
+        <option value="forest">Forest</option>
+        <option value="neon">Neon</option>
+        <option value="ocean">Ocean</option>
+        <option value="fire">Fire</option>
+      </select>
+    </label>
+    <label>Speed: <input type="range" id="speed" min="4" max="16" value="8"></label>
+    <label><input type="checkbox" id="wrap"> Wrap walls</label>
+  </div>
+
+  <div class="touch-controls">
+    <div></div>
+    <div class="touch-btn" data-dir="up">↑</div>
+    <div></div>
+    <div class="touch-btn" data-dir="left">←</div>
+    <div class="touch-btn" data-dir="down">↓</div>
+    <div class="touch-btn" data-dir="right">→</div>
+  </div>
 
 <script>
 (() => {
-  "use strict";
+  // ========== CONFIG & STATE ==========
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+  const GRID = 30;               // cells
+  const CELL = canvas.width / GRID;
+  let snake, dir, nextDir, food, powerUps, obstacles, portals;
+  let score = 0, highScore = +localStorage.getItem('snakeHigh') || 0;
+  let gameLoop, speed = 8, baseSpeed = 8;
+  let paused = false, running = false, invincible = 0, slowMo = 0;
+  let particles = [];
+  let mode = 'classic';
+  let wrap = false;
 
-  const canvas = document.querySelector("#game");
-  const ctx = canvas.getContext("2d");
-  const N = 30;
-  const CELL = canvas.width / N;
-
-  const ui = {
-    map: document.querySelector("#mapSelect"),
-    mode: document.querySelector("#modeSelect"),
-    speed: document.querySelector("#speedSelect"),
-    wrap: document.querySelector("#wrapToggle"),
-    sound: document.querySelector("#soundToggle"),
-    score: document.querySelector("#score"),
-    best: document.querySelector("#best"),
-    time: document.querySelector("#time"),
-    level: document.querySelector("#level"),
-    message: document.querySelector("#message"),
-    editor: document.querySelector("#editorButton"),
-    saveMap: document.querySelector("#saveMapButton"),
-    clearMap: document.querySelector("#clearMapButton"),
-    editorHelp: document.querySelector("#editorHelp")
+  const themes = {
+    forest: { bg: '#0f1a0f', snake: '#4ade80', head: '#22c55e', food: '#f87171', power: '#60a5fa', obstacle: '#365314' },
+    neon:   { bg: '#0a0a12', snake: '#22d3ee', head: '#06b6d4', food: '#f472b6', power: '#a78bfa', obstacle: '#312e81' },
+    ocean:  { bg: '#0c1929', snake: '#38bdf8', head: '#0ea5e9', food: '#fb7185', power: '#34d399', obstacle: '#1e3a5f' },
+    fire:   { bg: '#1a0a0a', snake: '#fb923c', head: '#f97316', food: '#facc15', power: '#ef4444', obstacle: '#7c2d12' }
   };
+  let theme = themes.forest;
 
-  const STORE = {
-    best: "snakeWorldsBestV1",
-    map: "snakeWorldsCustomMapV1"
-  };
+  // ========== UI ELEMENTS ==========
+  const $ = id => document.getElementById(id);
+  const overlay = $('overlay');
+  const scoreEl = $('score');
+  const highEl = $('high');
+  const lengthEl = $('length');
+  const modeLabel = $('mode-label');
 
-  let snake = [];
-  let direction = { x: 1, y: 0 };
-  let nextDirection = { x: 1, y: 0 };
-  let food = null;
-  let bonus = null;
-  let powerup = null;
-  let obstacles = new Set();
-  let portals = [];
-  let score = 0;
-  let level = 1;
-  let elapsed = 0;
-  let remaining = 90;
-  let lastTick = 0;
-  let animationId = 0;
-  let running = false;
-  let paused = false;
-  let editorMode = false;
-  let soundEnabled = true;
-  let slowUntil = 0;
-  let bonusExpires = 0;
-  let powerupExpires = 0;
-  let best = Number(localStorage.getItem(STORE.best) || 0);
-  let customMap = loadCustomMap();
-  let audioContext = null;
+  highEl.textContent = highScore;
 
-  ui.best.textContent = best;
-
-  function loadCustomMap() {
-    try {
-      const data = JSON.parse(localStorage.getItem(STORE.map) || "[]");
-      return Array.isArray(data) ? new Set(data.filter(v => typeof v === "string")) : new Set();
-    } catch {
-      return new Set();
-    }
+  // ========== HELPERS ==========
+  function randCell() {
+    return { x: Math.floor(Math.random() * GRID), y: Math.floor(Math.random() * GRID) };
   }
 
-  function saveCustomMap() {
-    localStorage.setItem(STORE.map, JSON.stringify([...customMap]));
-    ui.message.textContent = "Custom map saved.";
-  }
-
-  function key(x, y) { return `${x},${y}`; }
-
-  function parseKey(value) {
-    const [x, y] = value.split(",").map(Number);
-    return { x, y };
-  }
-
-  function buildMap(name) {
-    const walls = new Set();
-    const add = (x, y) => {
-      if (x >= 0 && x < N && y >= 0 && y < N) walls.add(key(x, y));
-    };
-
-    if (name === "box") {
-      for (let i = 4; i < N - 4; i++) {
-        add(i, 4); add(i, N - 5);
-        add(4, i); add(N - 5, i);
-      }
-    }
-
-    if (name === "pillars") {
-      for (const [cx, cy] of [[8, 8], [21, 8], [8, 21], [21, 21]]) {
-        for (let y = cy - 1; y <= cy + 1; y++)
-          for (let x = cx - 1; x <= cx + 1; x++) add(x, y);
-      }
-    }
-
-    if (name === "maze") {
-      for (let x = 2; x < 28; x++) {
-        if (x < 12 || x > 17) add(x, 7);
-        if (x < 5 || x > 10) add(x, 15);
-        if (x < 19 || x > 24) add(x, 23);
-      }
-      for (let y = 8; y < 15; y++) if (y !== 11) add(20, y);
-      for (let y = 16; y < 23; y++) if (y !== 19) add(9, y);
-    }
-
-    if (name === "custom") {
-      for (const item of customMap) walls.add(item);
-    }
-
-    return walls;
-  }
-
-  function isOnSnake(x, y) {
-    return snake.some(part => part.x === x && part.y === y);
-  }
-
-  function isBlocked(x, y) {
-    return obstacles.has(key(x, y)) || isOnSnake(x, y);
-  }
-
-  function randomFreeCell() {
-    const free = [];
-    for (let y = 0; y < N; y++) {
-      for (let x = 0; x < N; x++) {
-        if (!isBlocked(x, y)) free.push({ x, y });
-      }
-    }
-    return free.length ? free[Math.floor(Math.random() * free.length)] : null;
+  function isOccupied(x, y) {
+    if (snake.some(s => s.x === x && s.y === y)) return true;
+    if (obstacles.some(o => o.x === x && o.y === y)) return true;
+    if (powerUps.some(p => p.x === x && p.y === y)) return true;
+    return false;
   }
 
   function placeFood() {
-    food = randomFreeCell();
-    if (!food && running) finish("You filled the whole board. You win!");
+    let pos;
+    do { pos = randCell(); } while (isOccupied(pos.x, pos.y));
+    food = pos;
   }
 
-  function placeBonus() {
-    bonus = randomFreeCell();
-    bonusExpires = performance.now() + 6500;
+  function spawnPowerUp() {
+    if (Math.random() > 0.015 || powerUps.length > 2) return;
+    let pos;
+    do { pos = randCell(); } while (isOccupied(pos.x, pos.y) || (pos.x === food.x && pos.y === food.y));
+    const types = ['slow', 'points', 'shrink', 'invincible', 'speed'];
+    powerUps.push({ ...pos, type: types[Math.floor(Math.random() * types.length)], life: 400 });
   }
 
-  function placePowerup() {
-    const types = ["slow", "shrink"];
-    const type = types[Math.floor(Math.random() * types.length)];
-    const spot = randomFreeCell();
-    powerup = spot ? { ...spot, type } : null;
-    powerupExpires = performance.now() + 8000;
+  function createParticles(x, y, color, count = 12) {
+    for (let i = 0; i < count; i++) {
+      particles.push({
+        x: x * CELL + CELL/2,
+        y: y * CELL + CELL/2,
+        vx: (Math.random() - 0.5) * 6,
+        vy: (Math.random() - 0.5) * 6,
+        life: 30 + Math.random() * 20,
+        color
+      });
+    }
   }
 
-  function setupPortals() {
+  // ========== GAME INIT ==========
+  function initGame() {
+    snake = [
+      { x: 10, y: 15 },
+      { x: 9, y: 15 },
+      { x: 8, y: 15 }
+    ];
+    dir = { x: 1, y: 0 };
+    nextDir = { ...dir };
+    score = 0;
+    powerUps = [];
+    obstacles = [];
     portals = [];
-    if (ui.map.value === "pillars" || ui.map.value === "maze") {
+    particles = [];
+    invincible = 0;
+    slowMo = 0;
+    baseSpeed = +$('speed').value;
+    speed = baseSpeed;
+    mode = $('mode').value;
+    wrap = $('wrap').checked;
+    theme = themes[$('theme').value];
+    document.documentElement.style.setProperty('--bg', theme.bg);
+
+    if (mode === 'walls') {
+      // border + some random walls
+      for (let i = 5; i < 25; i++) {
+        if (i % 4 !== 0) {
+          obstacles.push({ x: i, y: 8 });
+          obstacles.push({ x: i, y: 22 });
+        }
+      }
+      for (let i = 0; i < 12; i++) {
+        let p;
+        do { p = randCell(); } while (isOccupied(p.x, p.y) || (p.x < 12 && p.y === 15));
+        obstacles.push(p);
+      }
+    }
+
+    if (mode === 'portal') {
       portals = [
-        { x: 2, y: 2 },
-        { x: 27, y: 27 }
+        { x: 3, y: 3, pair: 1 },
+        { x: 26, y: 26, pair: 0 },
+        { x: 26, y: 3, pair: 3 },
+        { x: 3, y: 26, pair: 2 }
       ];
     }
-  }
-
-  function setDirection(name) {
-    const dirs = {
-      up: { x: 0, y: -1 },
-      down: { x: 0, y: 1 },
-      left: { x: -1, y: 0 },
-      right: { x: 1, y: 0 }
-    };
-    const candidate = dirs[name];
-    if (!candidate) return;
-    if (candidate.x === -direction.x && candidate.y === -direction.y) return;
-    nextDirection = candidate;
-  }
-
-  function playTone(frequency = 440, duration = 0.07, type = "sine") {
-    if (!soundEnabled) return;
-    try {
-      audioContext ||= new (window.AudioContext || window.webkitAudioContext)();
-      const oscillator = audioContext.createOscillator();
-      const gain = audioContext.createGain();
-      oscillator.type = type;
-      oscillator.frequency.value = frequency;
-      gain.gain.setValueAtTime(0.045, audioContext.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + duration);
-      oscillator.connect(gain);
-      gain.connect(audioContext.destination);
-      oscillator.start();
-      oscillator.stop(audioContext.currentTime + duration);
-    } catch { /* Audio is optional. */ }
-  }
-
-  function setMessage(text) {
-    ui.message.textContent = text;
-  }
-
-  function updateStats() {
-    ui.score.textContent = score;
-    ui.best.textContent = best;
-    ui.level.textContent = level;
-  }
-
-  function startGame() {
-    cancelAnimationFrame(animationId);
-    obstacles = buildMap(ui.map.value);
-    setupPortals();
-
-    snake = [
-      { x: 15, y: 15 },
-      { x: 14, y: 15 },
-      { x: 13, y: 15 }
-    ];
-
-    // Keep the spawn area clear, even on a custom map.
-    for (let y = 13; y <= 17; y++) {
-      for (let x = 12; x <= 17; x++) obstacles.delete(key(x, y));
-    }
-
-    direction = { x: 1, y: 0 };
-    nextDirection = { x: 1, y: 0 };
-    score = 0;
-    level = 1;
-    elapsed = 0;
-    remaining = 90;
-    slowUntil = 0;
-    bonus = null;
-    powerup = null;
-    bonusExpires = 0;
-    powerupExpires = 0;
-    running = true;
-    paused = false;
-    lastTick = 0;
 
     placeFood();
-    updateStats();
-    ui.time.textContent = ui.mode.value === "timed" ? "90" : "—";
-    setMessage("Go!");
-    draw();
-    animationId = requestAnimationFrame(frame);
+    updateUI();
   }
 
-  function finish(text) {
-    running = false;
+  function updateUI() {
+    scoreEl.textContent = score;
+    lengthEl.textContent = snake.length;
+    modeLabel.textContent = mode.charAt(0).toUpperCase() + mode.slice(1);
+    if (score > highScore) {
+      highScore = score;
+      localStorage.setItem('snakeHigh', highScore);
+      highEl.textContent = highScore;
+    }
+  }
+
+  // ========== INPUT ==========
+  const keyMap = {
+    ArrowUp: { x: 0, y: -1 }, w: { x: 0, y: -1 },
+    ArrowDown: { x: 0, y: 1 }, s: { x: 0, y: 1 },
+    ArrowLeft: { x: -1, y: 0 }, a: { x: -1, y: 0 },
+    ArrowRight: { x: 1, y: 0 }, d: { x: 1, y: 0 }
+  };
+
+  window.addEventListener('keydown', e => {
+    if (e.key === ' ' || e.key === 'p') {
+      if (running) togglePause();
+      return;
+    }
+    const d = keyMap[e.key];
+    if (!d) return;
+    e.preventDefault();
+    // prevent 180 degree turns
+    if (d.x + dir.x !== 0 || d.y + dir.y !== 0) {
+      nextDir = d;
+    }
+  });
+
+  document.querySelectorAll('.touch-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const map = { up: {x:0,y:-1}, down:{x:0,y:1}, left:{x:-1,y:0}, right:{x:1,y:0} };
+      const d = map[btn.dataset.dir];
+      if (d.x + dir.x !== 0 || d.y + dir.y !== 0) nextDir = d;
+    });
+  });
+
+  $('start-btn').addEventListener('click', startGame);
+
+  // ========== CORE LOOP ==========
+  function startGame() {
+    initGame();
+    running = true;
     paused = false;
-    cancelAnimationFrame(animationId);
-    setMessage(`${text} Final score: ${score}. Press Enter to play again.`);
-    playTone(150, 0.2, "triangle");
-    draw();
+    overlay.classList.add('hidden');
+    if (gameLoop) clearInterval(gameLoop);
+    gameLoop = setInterval(tick, 1000 / speed);
   }
 
   function togglePause() {
-    if (!running) return;
     paused = !paused;
-    setMessage(paused ? "Paused." : "Go!");
-    if (!paused) {
-      lastTick = 0;
-      animationId = requestAnimationFrame(frame);
+    if (paused) {
+      overlay.classList.remove('hidden');
+      $('title').textContent = 'Paused';
+      $('message').textContent = 'Press Space or click to resume';
+      $('start-btn').textContent = 'Resume';
+      $('start-btn').onclick = () => {
+        paused = false;
+        overlay.classList.add('hidden');
+        $('start-btn').textContent = 'Start Game';
+        $('start-btn').onclick = startGame;
+      };
     }
   }
 
-  function currentDelay(now) {
-    const base = Number(ui.speed.value);
-    const levelBonus = Math.min((level - 1) * 5, 35);
-    const slowed = now < slowUntil;
-    return Math.max(38, base - levelBonus + (slowed ? 100 : 0));
-  }
+  function tick() {
+    if (!running || paused) return;
 
-  function move() {
-    direction = nextDirection;
-    let head = {
-      x: snake[0].x + direction.x,
-      y: snake[0].y + direction.y
-    };
+    // speed / slow-mo handling
+    let currentSpeed = baseSpeed;
+    if (slowMo > 0) {
+      slowMo--;
+      currentSpeed = Math.max(3, baseSpeed * 0.45);
+    }
+    if (mode === 'speed') currentSpeed = baseSpeed + Math.floor(score / 50);
+    // re-schedule if speed changed significantly
+    clearInterval(gameLoop);
+    gameLoop = setInterval(tick, 1000 / currentSpeed);
 
-    if (ui.wrap.checked) {
-      head.x = (head.x + N) % N;
-      head.y = (head.y + N) % N;
-    } else if (head.x < 0 || head.y < 0 || head.x >= N || head.y >= N) {
-      finish("You hit the edge.");
-      return;
+    dir = nextDir;
+    let head = { x: snake[0].x + dir.x, y: snake[0].y + dir.y };
+
+    // wrapping or wall death
+    if (wrap) {
+      head.x = (head.x + GRID) % GRID;
+      head.y = (head.y + GRID) % GRID;
+    } else if (head.x < 0 || head.x >= GRID || head.y < 0 || head.y >= GRID) {
+      return gameOver();
     }
 
-    // Entering a portal sends the snake head to the paired portal.
-    if (portals.length === 2 && portals.some(p => p.x === head.x && p.y === head.y)) {
-      const destination = portals.find(p => p.x !== head.x || p.y !== head.y);
-      head = { x: destination.x, y: destination.y };
-      playTone(650, 0.06, "sine");
+    // portal teleport
+    if (mode === 'portal') {
+      const p = portals.find(pr => pr.x === head.x && pr.y === head.y);
+      if (p) {
+        const target = portals[p.pair];
+        head.x = target.x;
+        head.y = target.y;
+        createParticles(head.x, head.y, '#a78bfa', 20);
+      }
     }
 
-    const eating = food && head.x === food.x && head.y === food.y;
-    const takingBonus = bonus && head.x === bonus.x && head.y === bonus.y;
-    const takingPower = powerup && head.x === powerup.x && head.y === powerup.y;
-    const body = eating || takingBonus ? snake : snake.slice(0, -1);
-
-    if (body.some(p => p.x === head.x && p.y === head.y)) {
-      finish("You ran into yourself.");
-      return;
-    }
-    if (obstacles.has(key(head.x, head.y))) {
-      finish("You hit an obstacle.");
-      return;
+    // self / obstacle collision
+    if (invincible <= 0) {
+      if (snake.some(s => s.x === head.x && s.y === head.y)) return gameOver();
+      if (obstacles.some(o => o.x === head.x && o.y === head.y)) return gameOver();
+    } else {
+      invincible--;
     }
 
     snake.unshift(head);
 
-    if (eating) {
+    // food
+    if (head.x === food.x && head.y === food.y) {
       score += 10;
-      playTone(540, 0.08);
-      food = null;
+      createParticles(food.x, food.y, theme.food, 18);
       placeFood();
-
-      const newLevel = Math.floor(score / 50) + 1;
-      if (newLevel > level) {
-        level = newLevel;
-        playTone(760, 0.12, "triangle");
-        setMessage(`Level ${level}!`);
-      }
-      if (score > 0 && score % 40 === 0) placeBonus();
-      if (score > 0 && score % 60 === 0) placePowerup();
-    } else if (takingBonus) {
-      score += 30;
-      bonus = null;
-      playTone(820, 0.11, "triangle");
-    } else if (takingPower) {
-      if (powerup.type === "slow") {
-        slowUntil = performance.now() + 6000;
-        setMessage("Slow-time power-up!");
-        playTone(360, 0.12);
-      } else {
-        snake.splice(Math.max(1, snake.length - 3), 3);
-        setMessage("Shrink power-up!");
-        playTone(300, 0.12);
-      }
-      powerup = null;
+      if (mode === 'speed') baseSpeed = Math.min(18, baseSpeed + 0.15);
     } else {
       snake.pop();
     }
 
-    if (score > best) {
-      best = score;
-      localStorage.setItem(STORE.best, String(best));
-    }
-
-    updateStats();
-    draw();
-  }
-
-  function frame(now) {
-    if (!running || paused) return;
-
-    const delta = lastTick ? now - lastTick : 0;
-    lastTick = now;
-    elapsed += delta;
-
-    if (ui.mode.value === "timed") {
-      remaining = Math.max(0, 90 - Math.floor(elapsed / 1000));
-      ui.time.textContent = String(remaining);
-      if (remaining <= 0) {
-        finish("Time's up.");
-        return;
+    // power-ups
+    for (let i = powerUps.length - 1; i >= 0; i--) {
+      const p = powerUps[i];
+      p.life--;
+      if (p.life <= 0) {
+        powerUps.splice(i, 1);
+        continue;
       }
-    } else {
-      ui.time.textContent = "—";
+      if (head.x === p.x && head.y === p.y) {
+        applyPower(p.type);
+        createParticles(p.x, p.y, theme.power, 15);
+        powerUps.splice(i, 1);
+      }
     }
 
-    if (bonus && now > bonusExpires) bonus = null;
-    if (powerup && now > powerupExpires) powerup = null;
-
-    if (delta >= currentDelay(now)) {
-      lastTick = now;
-      move();
-      if (!running) return;
-    }
-
+    spawnPowerUp();
+    updateUI();
     draw();
-    animationId = requestAnimationFrame(frame);
   }
 
-  function roundedRect(x, y, w, h, r) {
+  function applyPower(type) {
+    switch (type) {
+      case 'slow':
+        slowMo = 90;
+        break;
+      case 'points':
+        score += 50;
+        break;
+      case 'shrink':
+        if (snake.length > 4) {
+          snake.splice(-3);
+        }
+        break;
+      case 'invincible':
+        invincible = 60;
+        break;
+      case 'speed':
+        baseSpeed = Math.min(16, baseSpeed + 1.5);
+        break;
+    }
+  }
+
+  function gameOver() {
+    running = false;
+    clearInterval(gameLoop);
+    createParticles(snake[0].x, snake[0].y, theme.snake, 30);
+    overlay.classList.remove('hidden');
+    $('title').textContent = 'Game Over';
+    $('message').textContent = `Score: ${score}  •  Length: ${snake.length}`;
+    $('start-btn').textContent = 'Play Again';
+    draw(); // final frame with particles
+  }
+
+  // ========== RENDERING ==========
+  function draw() {
+    // background
+    ctx.fillStyle = theme.bg;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // subtle grid
+    ctx.strokeStyle = 'rgba(255,255,255,0.03)';
+    ctx.lineWidth = 1;
+    for (let i = 0; i <= GRID; i++) {
+      ctx.beginPath();
+      ctx.moveTo(i * CELL, 0);
+      ctx.lineTo(i * CELL, canvas.height);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(0, i * CELL);
+      ctx.lineTo(canvas.width, i * CELL);
+      ctx.stroke();
+    }
+
+    // obstacles
+    ctx.fillStyle = theme.obstacle;
+    obstacles.forEach(o => {
+      roundRect(o.x * CELL + 1, o.y * CELL + 1, CELL - 2, CELL - 2, 4);
+    });
+
+    // portals
+    if (mode === 'portal') {
+      portals.forEach((p, i) => {
+        ctx.beginPath();
+        ctx.arc(p.x * CELL + CELL/2, p.y * CELL + CELL/2, CELL/2 - 2, 0, Math.PI * 2);
+        ctx.fillStyle = i % 2 === 0 ? '#a78bfa' : '#c084fc';
+        ctx.fill();
+        ctx.strokeStyle = '#e9d5ff';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      });
+    }
+
+    // food
+    ctx.fillStyle = theme.food;
     ctx.beginPath();
-    ctx.roundRect(x, y, w, h, r);
+    ctx.arc(food.x * CELL + CELL/2, food.y * CELL + CELL/2, CELL/2 - 3, 0, Math.PI * 2);
+    ctx.fill();
+    // shine
+    ctx.fillStyle = 'rgba(255,255,255,0.4)';
+    ctx.beginPath();
+    ctx.arc(food.x * CELL + CELL/2 - 3, food.y * CELL + CELL/2 - 3, 3, 0, Math.PI * 2);
+    ctx.fill();
+
+    // power-ups
+    powerUps.forEach(p => {
+      ctx.fillStyle = theme.power;
+      ctx.beginPath();
+      ctx.arc(p.x * CELL + CELL/2, p.y * CELL + CELL/2, CELL/2 - 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.font = '12px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const icons = { slow: '⏱', points: '★', shrink: '↓', invincible: '🛡', speed: '⚡' };
+      ctx.fillText(icons[p.type] || '?', p.x * CELL + CELL/2, p.y * CELL + CELL/2);
+    });
+
+    // snake
+    snake.forEach((s, i) => {
+      const isHead = i === 0;
+      ctx.fillStyle = isHead ? theme.head : theme.snake;
+      if (invincible > 0 && Math.floor(invincible / 4) % 2 === 0) {
+        ctx.globalAlpha = 0.6;
+      }
+      roundRect(s.x * CELL + 1, s.y * CELL + 1, CELL - 2, CELL - 2, isHead ? 6 : 4);
+      ctx.globalAlpha = 1;
+
+      // eyes on head
+      if (isHead) {
+        ctx.fillStyle = '#0f172a';
+        const ex = dir.x === 0 ? 0.3 : (dir.x > 0 ? 0.6 : 0.2);
+        const ey = dir.y === 0 ? 0.3 : (dir.y > 0 ? 0.6 : 0.2);
+        ctx.beginPath();
+        ctx.arc(s.x * CELL + CELL * ex, s.y * CELL + CELL * 0.35, 2.2, 0, Math.PI*2);
+        ctx.arc(s.x * CELL + CELL * (ex + (dir.x === 0 ? 0.4 : 0)), s.y * CELL + CELL * 0.35, 2.2, 0, Math.PI*2);
+        ctx.fill();
+      }
+    });
+
+    // particles
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.x += p.vx;
+      p.y += p.vy;
+      p.life--;
+      p.vx *= 0.96;
+      p.vy *= 0.96;
+      if (p.life <= 0) {
+        particles.splice(i, 1);
+        continue;
+      }
+      ctx.globalAlpha = p.life / 40;
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  function roundRect(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
     ctx.fill();
   }
 
-  function draw() {
-    ctx.fillStyle = "#121b24";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-    // Subtle board grid.
-    ctx.strokeStyle = "rgba(140,165,185,.08)";
-    ctx.lineWidth = 1;
-    for (let i = 0; i <= N; i++) {
-      const p = i * CELL;
-      ctx.beginPath(); ctx.moveTo(p, 0); ctx.lineTo(p, canvas.height); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(0, p); ctx.lineTo(canvas.width, p); ctx.stroke();
-    }
-
-    // Walls.
-    for (const item of obstacles) {
-      const { x, y } = parseKey(item);
-      ctx.fillStyle = "#617282";
-      roundedRect(x * CELL + 2, y * CELL + 2, CELL - 4, CELL - 4, 4);
-      ctx.fillStyle = "rgba(255,255,255,.1)";
-      ctx.fillRect(x * CELL + 5, y * CELL + 5, CELL - 10, 2);
-    }
-
-    // Portals.
-    portals.forEach((p, i) => {
-      ctx.fillStyle = i === 0 ? "#43d9ff" : "#b778ff";
-      ctx.beginPath();
-      ctx.arc((p.x + .5) * CELL, (p.y + .5) * CELL, CELL * .38, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = "#fff";
-      ctx.lineWidth = 2;
-      ctx.stroke();
-    });
-
-    // Fruit.
-    if (food) {
-      ctx.fillStyle = "#ff5964";
-      ctx.beginPath();
-      ctx.arc((food.x + .5) * CELL, (food.y + .5) * CELL, CELL * .34, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = "#a2ff9b";
-      ctx.fillRect((food.x + .54) * CELL, (food.y + .11) * CELL, 3, 7);
-    }
-
-    // Timed bonus fruit.
-    if (bonus) {
-      ctx.fillStyle = "#ffd166";
-      ctx.beginPath();
-      ctx.arc((bonus.x + .5) * CELL, (bonus.y + .5) * CELL, CELL * .38, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = "#fff7d0";
-      ctx.font = `${CELL * .55}px sans-serif`;
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText("+", (bonus.x + .5) * CELL, (bonus.y + .49) * CELL);
-    }
-
-    // Power-up.
-    if (powerup) {
-      ctx.fillStyle = powerup.type === "slow" ? "#54c7ff" : "#c07bff";
-      ctx.beginPath();
-      ctx.arc((powerup.x + .5) * CELL, (powerup.y + .5) * CELL, CELL * .38, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = "#fff";
-      ctx.font = `${CELL * .55}px sans-serif`;
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(powerup.type === "slow" ? "S" : "−",
-        (powerup.x + .5) * CELL, (powerup.y + .49) * CELL);
-    }
-
-    // Snake.
-    snake.forEach((part, i) => {
-      ctx.fillStyle = i === 0 ? "#a2ff9b" : "#53d987";
-      roundedRect(part.x * CELL + 2, part.y * CELL + 2, CELL - 4, CELL - 4, i === 0 ? 7 : 5);
-      if (i === 0) drawEyes(part);
-    });
-
-    if (paused || !running) {
-      ctx.fillStyle = "rgba(6,12,18,.52)";
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.fillStyle = "#fff";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.font = "bold 30px system-ui";
-      ctx.fillText(paused ? "PAUSED" : "READY", canvas.width / 2, canvas.height / 2);
-    }
-  }
-
-  function drawEyes(head) {
-    const cx = (head.x + .5) * CELL;
-    const cy = (head.y + .5) * CELL;
-    let positions;
-    if (direction.x === 1) positions = [[.68, .34], [.68, .66]];
-    else if (direction.x === -1) positions = [[.32, .34], [.32, .66]];
-    else if (direction.y === -1) positions = [[.34, .32], [.66, .32]];
-    else positions = [[.34, .68], [.66, .68]];
-
-    ctx.fillStyle = "#173526";
-    for (const [x, y] of positions) {
-      ctx.beginPath();
-      ctx.arc(head.x * CELL + x * CELL, head.y * CELL + y * CELL, CELL * .07, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-
-  function toggleEditor() {
-    editorMode = !editorMode;
-    ui.editor.classList.toggle("active", editorMode);
-    ui.saveMap.classList.toggle("hidden", !editorMode);
-    ui.clearMap.classList.toggle("hidden", !editorMode);
-    ui.editorHelp.classList.toggle("hidden", !editorMode);
-    if (editorMode) {
-      running = false;
-      paused = false;
-      cancelAnimationFrame(animationId);
-      ui.map.value = "custom";
-      obstacles = buildMap("custom");
-      snake = [];
-      food = bonus = powerup = null;
-      setMessage("Editor enabled. Click cells to place or remove walls.");
-    } else {
-      setMessage("Editor closed. Press Start to play.");
-    }
-    draw();
-  }
-
-  function editAt(event) {
-    if (!editorMode) return;
-    const rect = canvas.getBoundingClientRect();
-    const x = Math.floor((event.clientX - rect.left) / rect.width * N);
-    const y = Math.floor((event.clientY - rect.top) / rect.height * N);
-    if (x < 0 || y < 0 || x >= N || y >= N) return;
-
-    const k = key(x, y);
-    if (customMap.has(k)) customMap.delete(k);
-    else customMap.add(k);
-
-    obstacles = buildMap("custom");
-    draw();
-  }
-
-  document.addEventListener("keydown", event => {
-    const keyName = event.key.toLowerCase();
-    const controls = {
-      arrowup: "up", w: "up",
-      arrowdown: "down", s: "down",
-      arrowleft: "left", a: "left",
-      arrowright: "right", d: "right"
-    };
-
-    if (controls[keyName]) {
-      event.preventDefault();
-      setDirection(controls[keyName]);
-    } else if (event.code === "Space") {
-      event.preventDefault();
-      togglePause();
-    } else if (event.key === "Enter") {
-      startGame();
-    } else if (keyName === "m") {
-      toggleEditor();
-    }
-  });
-
-  document.querySelectorAll("[data-dir]").forEach(button => {
-    button.addEventListener("click", () => setDirection(button.dataset.dir));
-  });
-
-  document.querySelector("#startButton").addEventListener("click", startGame);
-  document.querySelector("#pauseButton").addEventListener("click", togglePause);
-  ui.editor.addEventListener("click", toggleEditor);
-  ui.saveMap.addEventListener("click", saveCustomMap);
-
-  ui.clearMap.addEventListener("click", () => {
-    customMap.clear();
-    obstacles = buildMap("custom");
-    draw();
-    setMessage("Custom map cleared.");
-  });
-
-  canvas.addEventListener("click", editAt);
-
-  ui.map.addEventListener("change", () => {
-    if (editorMode) obstacles = buildMap(ui.map.value);
-    draw();
-  });
-
-  ui.sound.addEventListener("change", () => {
-    soundEnabled = ui.sound.checked;
-    document.querySelector("#soundButton").textContent =
-      `Sound: ${soundEnabled ? "On" : "Off"}`;
-    if (soundEnabled) playTone(550, 0.06);
-  });
-
-  document.querySelector("#soundButton").addEventListener("click", () => {
-    ui.sound.checked = !ui.sound.checked;
-    ui.sound.dispatchEvent(new Event("change"));
-  });
-
-  // Swipe controls for touch screens.
-  let touchStart = null;
-  canvas.addEventListener("pointerdown", event => {
-    if (editorMode) return;
-    touchStart = { x: event.clientX, y: event.clientY };
-  });
-  canvas.addEventListener("pointerup", event => {
-    if (!touchStart || editorMode) return;
-    const dx = event.clientX - touchStart.x;
-    const dy = event.clientY - touchStart.y;
-    touchStart = null;
-    if (Math.max(Math.abs(dx), Math.abs(dy)) < 18) return;
-    if (Math.abs(dx) > Math.abs(dy)) setDirection(dx > 0 ? "right" : "left");
-    else setDirection(dy > 0 ? "down" : "up");
-  });
-
-  obstacles = buildMap("open");
+  // initial draw
+  initGame();
   draw();
+  overlay.classList.remove('hidden');
 })();
 </script>
 </body>
