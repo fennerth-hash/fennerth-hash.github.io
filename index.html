@@ -11,7 +11,7 @@
 </head>
 <body>
 <canvas id="game" width="800" height="600"></canvas>
-<div id="hint">WASD / Arrows = move · Shift = sprint · Up/Down or 1/2/3 = difficulty · Space = start / restart</div>
+<div id="hint">WASD / Arrows = move · Shift = sprint · Up/Down or 1/2/3 = difficulty · Space = start / restart · Level up: click or press 1/2/3 to pick a buff</div>
 <script>
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
@@ -29,11 +29,17 @@ const keys = {};
 addEventListener('keydown', e => {
   const k = e.key.toLowerCase();
   keys[k] = true;
+
+  if (state === 'levelup') {
+    if (k === '1' || k === '2' || k === '3') choose(Number(k) - 1);
+    return;
+  }
   if (e.code === 'Space') {
     e.preventDefault();
-    if (state !== 'play') startGame();
+    if (state === 'menu' || state === 'over' || state === 'won') startGame();
+    return;
   }
-  if (state !== 'play') {
+  if (state === 'menu' || state === 'over' || state === 'won') {
     if (k === 'arrowup' || k === 'w') difficultyIndex = (difficultyIndex + DIFFS.length - 1) % DIFFS.length;
     if (k === 'arrowdown' || k === 's') difficultyIndex = (difficultyIndex + 1) % DIFFS.length;
     if (k === '1') difficultyIndex = 0;
@@ -42,6 +48,20 @@ addEventListener('keydown', e => {
   }
 });
 addEventListener('keyup', e => keys[e.key.toLowerCase()] = false);
+
+canvas.addEventListener('click', e => {
+  if (state !== 'levelup') return;
+  const r = canvas.getBoundingClientRect();
+  const x = (e.clientX - r.left) * W / r.width;
+  const y = (e.clientY - r.top) * H / r.height;
+  for (let i = 0; i < 3; i++) {
+    const cx = cardX(i);
+    if (x >= cx && x <= cx + CARD_W && y >= CARD_Y && y <= CARD_Y + CARD_H) {
+      choose(i);
+      return;
+    }
+  }
+});
 
 // ---------- Difficulty settings ----------
 const DIFFS = [
@@ -52,11 +72,78 @@ const DIFFS = [
 let difficultyIndex = 1;
 let diff = DIFFS[1];
 
+// ---------- Rarity tiers ----------
+const TIERS = [
+  { name: 'Common',    color: '#bbbbbb', mult: 1,   weight: 50  },
+  { name: 'Uncommon',  color: '#5cd65c', mult: 1.5, weight: 25  },
+  { name: 'Rare',      color: '#3d9bff', mult: 2,   weight: 13  },
+  { name: 'Epic',      color: '#b25cff', mult: 2.5, weight: 7   },
+  { name: 'Legendary', color: '#ffa500', mult: 3,   weight: 3.5 },
+  { name: 'Angelic',   color: '#fff6a0', mult: 4,   weight: 1.5 }
+];
+
+function rollTierIndex() {
+  const total = TIERS.reduce((s, t) => s + t.weight, 0);
+  let r = Math.random() * total;
+  for (let i = 0; i < TIERS.length; i++) {
+    r -= TIERS[i].weight;
+    if (r <= 0) return i;
+  }
+  return 0;
+}
+
+// ---------- Buffs ----------
+// apply(m) changes stats using the tier multiplier m.
+// desc(m) returns the text shown on the card.
+const pct = v => Math.round(v * 100) + '%';
+const BUFFS = [
+  { id: 'swift',   name: 'Swift Feet',    minTier: 0,
+    apply: m => { stats.speed += 0.08 * m; },
+    desc: m => `+${pct(0.08 * m)} move speed` },
+  { id: 'wind',    name: 'Second Wind',   minTier: 0,
+    apply: m => { stats.regen += 0.25 * m; },
+    desc: m => `+${pct(0.25 * m)} stamina recovery` },
+  { id: 'lungs',   name: 'Iron Lungs',    minTier: 0,
+    apply: m => { stats.drain = Math.max(0.2, stats.drain - 0.08 * m); },
+    desc: m => `-${pct(0.08 * m)} stamina drain` },
+  { id: 'breath',  name: 'Deep Breath',   minTier: 1,
+    apply: m => { const add = 15 * m; stats.maxStam += add; stamina += add; },
+    desc: m => `+${Math.round(15 * m)} max stamina` },
+  { id: 'charm',   name: 'Long Charm',    minTier: 1,
+    apply: m => { stats.puDur += 0.2 * m; },
+    desc: m => `+${pct(0.2 * m)} power-up duration` },
+  { id: 'scholar', name: "Scholar's Eye", minTier: 1,
+    apply: m => { stats.xp += 0.15 * m; },
+    desc: m => `+${pct(0.15 * m)} XP gain` },
+  { id: 'ghost',   name: 'Ghost Step',    minTier: 2,
+    apply: m => { stats.hitShrink += 3 * m; },
+    desc: m => `Smaller hitbox by ${(3 * m).toFixed(1)}px` },
+  { id: 'calm',    name: 'Bell of Calm',  minTier: 2,
+    apply: m => { stats.slow = Math.min(0.6, stats.slow + 0.05 * m); },
+    desc: m => `Creatures move ${pct(Math.min(0.6, 0.05 * m))} slower` },
+  { id: 'halo',    name: 'Halo Shield',   minTier: 3,
+    apply: m => { stats.charges += Math.max(1, Math.round(m / 2)); },
+    desc: m => `+${Math.max(1, Math.round(m / 2))} free hit block(s)` },
+  { id: 'grace',   name: "Angel's Grace", minTier: 5,
+    apply: m => { stats.revive += 1; },
+    desc: m => 'Survive one fatal hit and gain 2.5s of protection' }
+];
+
 // ---------- Game state ----------
 let state = 'menu';
 let time = 0, spawnTimer = 0, shake = 0, powerupTimer = 0, flash = 0, messageTimer = 0;
 let best = Number(localStorage.getItem('hirshBest') || 0);
 let player, enemies, pickups, stamina, effects, message = '';
+
+// Progression
+let stats, plevel, xp, pendingLevels, offer, chosen;
+const CARD_W = 210, CARD_H = 240, CARD_Y = 200;
+const cardX = i => 65 + i * 230;
+
+function defaultStats() {
+  return { speed: 1, drain: 1, regen: 1, maxStam: 100, puDur: 1, xp: 1,
+           hitShrink: 0, slow: 0, charges: 0, revive: 0 };
+}
 
 // Original creatures
 const TYPES = {
@@ -66,21 +153,32 @@ const TYPES = {
   frog:    { name: 'Drum Frog',      color: '#4caf50', r: 16, speed: 0,   behavior: 'hop' }
 };
 
-// Power-ups
+// Power-ups (pirate is spawned rarely, see spawnPowerup)
 const POWERUPS = {
   shield:  { label: 'Shield',     color: '#66d9ff', icon: 'S' },
   speed:   { label: 'Turbo',      color: '#ffe066', icon: 'T' },
   freeze:  { label: 'Freeze',     color: '#b388ff', icon: 'F' },
-  smash:   { label: 'Cane Smash', color: '#ff8a3d', icon: 'C' }
+  smash:   { label: 'Cane Smash', color: '#ff8a3d', icon: 'C' },
+  pirate:  { label: 'Pirate Token', color: '#e8c35a', icon: 'P' }
 };
+const COMMON_POWERUPS = ['shield', 'speed', 'freeze', 'smash'];
+const PIRATE_CHANCE = 0.01; // 1% of power-up spawns
+
+const xpNeed = () => 10 + (plevel - 1) * 6;
 
 function startGame() {
   diff = DIFFS[difficultyIndex];
+  stats = defaultStats();
+  plevel = 1;
+  xp = 0;
+  pendingLevels = 0;
+  offer = [];
+  chosen = [];
   player = { x: W / 2, y: H / 2, r: 18, speed: 3, walk: 0 };
   enemies = [];
   pickups = [];
   effects = { shield: 0, speed: 0, freeze: 0 };
-  stamina = 100;
+  stamina = stats.maxStam;
   time = 0;
   spawnTimer = 1;
   powerupTimer = diff.powerupEvery;
@@ -107,6 +205,57 @@ function startGame() {
   }
 }
 
+// ---------- Leveling ----------
+function makeOffer() {
+  const cards = [];
+  const usedIds = new Set();
+  for (let i = 0; i < 3; i++) {
+    const tierIndex = rollTierIndex();
+    const pool = BUFFS.filter(b => b.minTier <= tierIndex && !usedIds.has(b.id));
+    const buff = pool[Math.floor(Math.random() * pool.length)];
+    usedIds.add(buff.id);
+    cards.push({ tier: TIERS[tierIndex], buff });
+  }
+  return cards;
+}
+
+function choose(i) {
+  const card = offer[i];
+  if (!card) return;
+  card.buff.apply(card.tier.mult);
+  chosen.push({ name: card.buff.name, tier: card.tier });
+  pendingLevels--;
+  if (pendingLevels > 0) {
+    offer = makeOffer();
+  } else {
+    offer = [];
+    state = 'play';
+  }
+}
+
+function gainXp(amount) {
+  xp += amount * stats.xp;
+  while (xp >= xpNeed()) {
+    xp -= xpNeed();
+    plevel++;
+    pendingLevels++;
+  }
+}
+
+// Pirate Token: every buff in the game, applied at Angelic strength
+function applyPirateToken() {
+  const angelic = TIERS[TIERS.length - 1];
+  for (const buff of BUFFS) {
+    buff.apply(angelic.mult);
+    chosen.push({ name: buff.name, tier: angelic });
+  }
+  shake = 18;
+  flash = 0.5;
+  message = 'PIRATE TOKEN! Every upgrade is yours!';
+  messageTimer = 3;
+}
+
+// ---------- Spawning and power-ups ----------
 function pickType() {
   const pool = ['thumper', 'thumper', 'tornado', 'frog'];
   if (time > 20) pool.push('bomber', 'tornado');
@@ -136,8 +285,9 @@ function spawnEnemy() {
 }
 
 function spawnPowerup() {
-  const keysList = Object.keys(POWERUPS);
-  const type = keysList[Math.floor(Math.random() * keysList.length)];
+  const type = Math.random() < PIRATE_CHANCE
+    ? 'pirate'
+    : COMMON_POWERUPS[Math.floor(Math.random() * COMMON_POWERUPS.length)];
   pickups.push({
     type,
     x: 60 + Math.random() * (W - 120),
@@ -157,13 +307,22 @@ function smashAll() {
 }
 
 function activate(type) {
-  if (type === 'shield') effects.shield = diff.shieldTime;
-  if (type === 'speed') effects.speed = diff.speedTime;
-  if (type === 'freeze') effects.freeze = diff.freezeTime;
+  if (type === 'shield') effects.shield = diff.shieldTime * stats.puDur;
+  if (type === 'speed') effects.speed = diff.speedTime * stats.puDur;
+  if (type === 'freeze') effects.freeze = diff.freezeTime * stats.puDur;
   if (type === 'smash') smashAll();
-  if (type !== 'smash') {
+  if (type === 'pirate') applyPirateToken();
+  if (type !== 'smash' && type !== 'pirate') {
     message = `${POWERUPS[type].label} activated!`;
     messageTimer = 2;
+  }
+}
+
+// ---------- Update ----------
+function saveBest(score) {
+  if (score > best) {
+    best = score;
+    localStorage.setItem('hirshBest', best);
   }
 }
 
@@ -173,16 +332,14 @@ function update(dt) {
 
   if (level && time >= level.winTime) {
     state = 'won';
-    const score = Math.floor(time);
-    if (score > best) {
-      best = score;
-      localStorage.setItem('hirshBest', best);
-    }
+    saveBest(Math.floor(time));
     return;
   }
 
   if (messageTimer > 0) messageTimer -= dt;
   if (flash > 0) flash -= dt;
+
+  gainXp(dt * 1.5);
 
   // Movement
   let dx = 0, dy = 0;
@@ -194,11 +351,11 @@ function update(dt) {
   if (dx && dy) { dx *= Math.SQRT1_2; dy *= Math.SQRT1_2; }
 
   const sprinting = keys['shift'] && stamina > 0 && moving;
-  let spd = sprinting ? 5.5 : player.speed;
+  let spd = (sprinting ? 5.5 : player.speed) * stats.speed;
   if (effects.speed > 0) spd *= 1.6;
   spd *= 60 * dt;
-  if (sprinting) stamina = Math.max(0, stamina - diff.stamDrain * dt);
-  else stamina = Math.min(100, stamina + 20 * dt);
+  if (sprinting) stamina = Math.max(0, stamina - diff.stamDrain * stats.drain * dt);
+  else stamina = Math.min(stats.maxStam, stamina + 20 * stats.regen * dt);
 
   player.x = Math.max(player.r, Math.min(W - player.r, player.x + dx * spd));
   player.y = Math.max(player.r, Math.min(H - player.r, player.y + dy * spd));
@@ -229,6 +386,7 @@ function update(dt) {
   for (const p of pickups) {
     if (Math.hypot(p.x - player.x, p.y - player.y) < p.r + player.r) {
       activate(p.type);
+      gainXp(5);
       p.life = 0;
     }
   }
@@ -236,7 +394,7 @@ function update(dt) {
 
   // Enemy behavior
   const freezing = effects.freeze > 0;
-  const speedBoost = (1 + time * 0.01) * diff.speedMult * (freezing ? 0 : 1);
+  const speedBoost = (1 + time * 0.01) * diff.speedMult * (1 - stats.slow) * (freezing ? 0 : 1);
   for (const e of enemies) {
     e.age += dt;
     const ang = Math.atan2(player.y - e.y, player.x - e.x);
@@ -256,7 +414,7 @@ function update(dt) {
       if (!freezing) {
         e.timer -= dt;
         if (e.timer <= 0) {
-          e.timer = Math.max(0.5, 1.4 - time * 0.01) / diff.speedMult;
+          e.timer = Math.max(0.5, 1.4 - time * 0.01) / (diff.speedMult * (1 - stats.slow));
           e.x += Math.cos(ang) * 90;
           e.y += Math.sin(ang) * 90;
           shake = Math.max(shake, 4);
@@ -270,15 +428,32 @@ function update(dt) {
 
   // Collision
   for (const e of enemies) {
-    if (Math.hypot(e.x - player.x, e.y - player.y) < e.r + player.r - 4) {
-      if (effects.shield > 0) {
-        effects.shield = 0;
+    const reach = e.r + player.r - 4 - stats.hitShrink;
+    if (Math.hypot(e.x - player.x, e.y - player.y) < reach) {
+      if (effects.shield > 0 || stats.charges > 0) {
+        if (effects.shield > 0) effects.shield = 0;
+        else stats.charges--;
         const bang = Math.atan2(player.y - e.y, player.x - e.x);
         e.x -= Math.cos(bang) * 120;
         e.y -= Math.sin(bang) * 120;
         shake = 10;
         message = 'Shield blocked a hit!';
         messageTimer = 1.5;
+      } else if (stats.revive > 0) {
+        stats.revive--;
+        effects.shield = 2.5;
+        for (const other of enemies) {
+          const d = Math.hypot(other.x - player.x, other.y - player.y) || 1;
+          if (d < 150) {
+            other.x += (other.x - player.x) / d * 150;
+            other.y += (other.y - player.y) / d * 150;
+          }
+        }
+        shake = 14;
+        flash = 0.3;
+        message = "Angel's Grace saved you!";
+        messageTimer = 2;
+        break;
       } else {
         endGame();
         return;
@@ -288,15 +463,17 @@ function update(dt) {
 
   shake = Math.max(0, shake - dt * 20);
   if (!level) shake = Math.max(shake, Math.min(10, time * 0.08 * diff.speedMult));
+
+  // Level-up check (pauses the game until a buff is picked)
+  if (pendingLevels > 0 && state === 'play') {
+    offer = makeOffer();
+    state = 'levelup';
+  }
 }
 
 function endGame() {
   state = 'over';
-  const score = Math.floor(time);
-  if (score > best) {
-    best = score;
-    localStorage.setItem('hirshBest', best);
-  }
+  saveBest(Math.floor(time));
 }
 
 // ---------- Drawing ----------
@@ -359,6 +536,10 @@ function drawPickup(p) {
   ctx.save();
   ctx.translate(p.x, p.y);
   ctx.scale(pulse, pulse);
+  if (p.type === 'pirate') {
+    ctx.shadowColor = info.color;
+    ctx.shadowBlur = 20;
+  }
   ctx.fillStyle = info.color;
   ctx.beginPath(); ctx.arc(0, 0, p.r, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = '#111'; ctx.font = 'bold 16px Arial'; ctx.textAlign = 'center';
@@ -366,6 +547,93 @@ function drawPickup(p) {
   ctx.restore();
   ctx.fillStyle = info.color; ctx.font = '11px Arial'; ctx.textAlign = 'center';
   ctx.fillText(info.label, p.x, p.y - p.r - 6);
+}
+
+function drawCard(i, card) {
+  const x = cardX(i), y = CARD_Y;
+  ctx.save();
+  if (card.tier.name === 'Angelic') {
+    ctx.shadowColor = card.tier.color;
+    ctx.shadowBlur = 25;
+  }
+  ctx.fillStyle = '#1b1b2a';
+  ctx.fillRect(x, y, CARD_W, CARD_H);
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = card.tier.color;
+  ctx.strokeRect(x, y, CARD_W, CARD_H);
+  ctx.restore();
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = card.tier.color;
+  ctx.font = 'bold 16px Arial';
+  ctx.fillText(card.tier.name.toUpperCase(), x + CARD_W / 2, y + 32);
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 20px Arial';
+  ctx.fillText(card.buff.name, x + CARD_W / 2, y + 90);
+  ctx.fillStyle = '#ddd';
+  ctx.font = '15px Arial';
+  ctx.fillText(card.buff.desc(card.tier.mult), x + CARD_W / 2, y + 140);
+  ctx.fillStyle = '#888';
+  ctx.font = '13px Arial';
+  ctx.fillText(`Press ${i + 1} or click`, x + CARD_W / 2, y + CARD_H - 16);
+}
+
+function drawHud() {
+  ctx.fillStyle = '#fff'; ctx.font = '20px Arial'; ctx.textAlign = 'left';
+  ctx.fillText(`Survived: ${Math.floor(time)}s${level ? ' / ' + level.winTime + 's' : ''}`, 12, 26);
+  ctx.fillText(`Best: ${best}s`, 12, 52);
+  ctx.fillText(`Creatures: ${enemies.length}`, 12, 78);
+  ctx.fillStyle = diff.color; ctx.font = '14px Arial';
+  ctx.fillText(`Mode: ${level ? level.name : diff.name}`, 12, 100);
+
+  // Level and XP bar
+  ctx.fillStyle = '#fff'; ctx.font = '16px Arial';
+  ctx.fillText(`Level ${plevel}`, 12, 124);
+  ctx.fillStyle = '#333'; ctx.fillRect(12, 132, 160, 10);
+  ctx.fillStyle = '#9ad1ff'; ctx.fillRect(12, 132, 160 * (xp / xpNeed()), 10);
+
+  // Stamina bar
+  ctx.fillStyle = '#333'; ctx.fillRect(W - 212, 14, 200, 14);
+  ctx.fillStyle = '#3fd66b'; ctx.fillRect(W - 212, 14, 200 * (stamina / stats.maxStam), 14);
+  ctx.fillStyle = '#fff'; ctx.font = '12px Arial'; ctx.textAlign = 'left';
+  ctx.fillText('Stamina', W - 212, 42);
+
+  // Active power-up timers
+  let y = 66;
+  for (const k of ['shield', 'speed', 'freeze']) {
+    if (effects[k] > 0) {
+      ctx.fillStyle = POWERUPS[k].color;
+      ctx.font = '13px Arial';
+      ctx.fillText(`${POWERUPS[k].label}: ${effects[k].toFixed(1)}s`, W - 212, y);
+      y += 18;
+    }
+  }
+  if (stats.charges > 0) {
+    ctx.fillStyle = POWERUPS.shield.color; ctx.font = '13px Arial';
+    ctx.fillText(`Halo charges: ${stats.charges}`, W - 212, y);
+    y += 18;
+  }
+  if (stats.revive > 0) {
+    ctx.fillStyle = TIERS[5].color; ctx.font = '13px Arial';
+    ctx.fillText(`Angel's Grace: ${stats.revive}`, W - 212, y);
+  }
+
+  // Buff list (most recent first)
+  ctx.font = '12px Arial';
+  const recent = chosen.slice(-8).reverse();
+  let by = 150;
+  ctx.fillStyle = '#aaa';
+  if (recent.length) ctx.fillText('Buffs:', 12, by - 4);
+  for (const b of recent) {
+    ctx.fillStyle = b.tier.color;
+    ctx.fillText(`${b.name} (${b.tier.name})`, 12, by + 12);
+    by += 16;
+  }
+
+  if (messageTimer > 0) {
+    ctx.fillStyle = '#ffcc00'; ctx.font = 'bold 18px Arial'; ctx.textAlign = 'center';
+    ctx.fillText(message, W / 2, H - 24);
+  }
 }
 
 function draw() {
@@ -376,7 +644,7 @@ function draw() {
   ctx.fillRect(-20, -20, W + 40, H + 40);
   ctx.strokeStyle = 'rgba(255,255,255,0.05)';
   for (let i = 0; i < W; i += 40) { ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, H); ctx.stroke(); }
-  if (state === 'play' || state === 'over' || state === 'won') {
+  if (state === 'play' || state === 'levelup' || state === 'over' || state === 'won') {
     pickups.forEach(drawPickup);
     enemies.forEach(drawEnemy);
     drawHirsh();
@@ -388,34 +656,14 @@ function draw() {
     ctx.fillRect(0, 0, W, H);
   }
 
-  if (state === 'play') {
-    ctx.fillStyle = '#fff'; ctx.font = '20px Arial'; ctx.textAlign = 'left';
-    ctx.fillText(`Survived: ${Math.floor(time)}s${level ? ' / ' + level.winTime + 's' : ''}`, 12, 26);
-    ctx.fillText(`Best: ${best}s`, 12, 52);
-    ctx.fillText(`Creatures: ${enemies.length}`, 12, 78);
-    ctx.fillStyle = diff.color; ctx.font = '14px Arial';
-    ctx.fillText(`Mode: ${level ? level.name : diff.name}`, 12, 100);
+  if (state === 'play' || state === 'levelup') drawHud();
 
-    // Stamina bar
-    ctx.fillStyle = '#333'; ctx.fillRect(W - 212, 14, 200, 14);
-    ctx.fillStyle = '#3fd66b'; ctx.fillRect(W - 212, 14, 200 * (stamina / 100), 14);
-    ctx.fillStyle = '#fff'; ctx.font = '12px Arial'; ctx.textAlign = 'left';
-    ctx.fillText('Stamina', W - 212, 42);
-
-    // Active power-up timers
-    let y = 66;
-    for (const k of ['shield', 'speed', 'freeze']) {
-      if (effects[k] > 0) {
-        ctx.fillStyle = POWERUPS[k].color;
-        ctx.font = '13px Arial';
-        ctx.fillText(`${POWERUPS[k].label}: ${effects[k].toFixed(1)}s`, W - 212, y);
-        y += 18;
-      }
-    }
-    if (messageTimer > 0) {
-      ctx.fillStyle = '#ffcc00'; ctx.font = 'bold 18px Arial'; ctx.textAlign = 'center';
-      ctx.fillText(message, W / 2, H - 24);
-    }
+  if (state === 'levelup') {
+    ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(0, 0, W, H);
+    ctx.textAlign = 'center'; ctx.fillStyle = '#ffcc00';
+    ctx.font = 'bold 36px Arial';
+    ctx.fillText(`LEVEL ${plevel}! Choose a buff`, W / 2, 130);
+    offer.forEach((card, i) => drawCard(i, card));
   }
 
   if (state === 'menu' || state === 'over' || state === 'won') {
@@ -446,16 +694,7 @@ function draw() {
 
     if (!level) {
       ctx.font = '15px Arial'; ctx.fillStyle = '#ddd';
-      ctx.fillText('Power-ups appear on the field. Grab them to use them:', W / 2, 430);
-      let px = W / 2 - 300;
-      for (const k of Object.keys(POWERUPS)) {
-        ctx.fillStyle = POWERUPS[k].color;
-        ctx.beginPath(); ctx.arc(px + 40, 470, 14, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#111'; ctx.font = 'bold 14px Arial'; ctx.fillText(POWERUPS[k].icon, px + 40, 476);
-        ctx.fillStyle = '#ddd'; ctx.font = '13px Arial';
-        ctx.fillText(POWERUPS[k].label, px + 40, 500);
-        px += 150;
-      }
+      ctx.fillText('Level up to pick buffs. Rare Pirate Tokens grant every upgrade at once.', W / 2, 430);
       ctx.fillStyle = '#aaa'; ctx.font = '13px Arial';
       ctx.fillText('Shield blocks one hit · Turbo speeds you up · Freeze stops all creatures · Cane Smash clears the screen', W / 2, 550);
     }
