@@ -1,293 +1,919 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Hirsh: Last One Standing</title>
-  <style>
-    :root { color-scheme: dark; font-family: system-ui, sans-serif; }
-    * { box-sizing: border-box; }
-    body { margin: 0; background: #10131a; color: #f3f5fa; }
-    button, select { font: inherit; }
-    button {
-      border: 1px solid #485166; border-radius: 8px; padding: 9px 14px;
-      background: #202737; color: inherit; cursor: pointer;
-    }
-    button:hover { background: #303c52; }
-    button:disabled { opacity: .5; cursor: default; }
-    .wrap { max-width: 1000px; margin: auto; padding: 18px; }
-    h1 { margin: 0 0 6px; font-size: clamp(1.7rem, 4vw, 2.5rem); }
-    .sub { color: #aeb7c9; margin: 0 0 14px; }
-    .bar { display: flex; gap: 9px; align-items: center; flex-wrap: wrap; margin: 10px 0; }
-    .bar label { color: #c7cfdd; }
-    select { padding: 8px; border-radius: 8px; background: #202737; color: white; border: 1px solid #485166; }
-    canvas { display: block; width: 100%; height: auto; background: #171d28; border: 1px solid #384256; border-radius: 12px; }
-    .hud { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; color: #dce3ef; margin: 10px 2px; }
-    .panel {
-      position: fixed; inset: 0; display: grid; place-items: center; padding: 18px;
-      background: #080b11cc; z-index: 5;
-    }
-    .card { width: min(500px, 100%); background: #171e2a; border: 1px solid #45516a; border-radius: 16px; padding: 24px; box-shadow: 0 16px 60px #0009; }
-    .card h2 { margin: 0 0 8px; }
-    .card p { color: #c0cada; line-height: 1.5; }
-    .menu-actions { display: grid; gap: 10px; margin-top: 18px; }
-    .menu-actions button { padding: 12px; }
-    .hidden { display: none !important; }
-    .muted { color: #9ba8bd; font-size: .9rem; }
-    .scores { max-height: 180px; overflow: auto; padding-left: 22px; }
-    .buffs { color: #d8c8ff; }
-    a { color: #9edaff; }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hirsh vs. The Brainrot Swarm</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: grid;
+    place-items: center;
+    background: #090a12;
+    color: #fff;
+    font-family: Arial, sans-serif;
+  }
+  .game-wrap { width: min(960px, 100vw); padding: 10px; }
+  canvas {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 3 / 2;
+    background: #151522;
+    border: 2px solid #e7b83f;
+    border-radius: 10px;
+    box-shadow: 0 0 35px #e7a92822;
+    cursor: crosshair;
+  }
+  #hint {
+    padding: 9px 4px 0;
+    color: #b9bac8;
+    font-size: 13px;
+    line-height: 1.5;
+    text-align: center;
+  }
+</style>
 </head>
 <body>
-<main class="wrap">
-  <h1>Hirsh: Last One Standing</h1>
-  <p class="sub">Outlast the increasingly relentless brainrot-inspired creatures.</p>
-  <div class="bar">
-    <label for="difficulty">Difficulty</label>
-    <select id="difficulty">
-      <option value="Easy">Easy</option>
-      <option value="Normal" selected>Normal</option>
-      <option value="Insane">Insane</option>
-    </select>
-    <button id="menuBtn">Menu</button>
-    <button id="restartBtn">Restart</button>
-    <a href="editor.html">Level editor</a>
+<div class="game-wrap">
+  <canvas id="game" width="900" height="600"></canvas>
+  <div id="hint">
+    Move: WASD / arrows · Attack: click / J · Sprint: Shift · Choose buffs: 1/2/3 · Esc: home
   </div>
-  <div class="hud">
-    <span id="status">Press Space or Start to play</span>
-    <span id="stats"></span>
-    <span class="buffs" id="buffs"></span>
-  </div>
-  <canvas id="game" width="900" height="560" aria-label="Hirsh survival game"></canvas>
-  <p class="muted">Move: WASD or arrows · Sprint: Shift · Start/restart: Space · Collect power-ups and XP orbs.</p>
-</main>
-
-<section id="menu" class="panel">
-  <div class="card">
-    <h2 id="menuTitle">Hirsh: Last One Standing</h2>
-    <p id="menuText">Survive as long as you can. Creatures spawn faster over time. Use sprint carefully and collect buffs.</p>
-    <div class="menu-actions" id="mainActions">
-      <button id="playBtn">Start game</button>
-      <button id="scoresBtn">High scores</button>
-      <button id="settingsBtn">Controls & settings</button>
-    </div>
-    <div id="menuExtra" class="hidden"></div>
-    <p class="muted">Tip: A custom level in the URL hash disables random enemy spawning.</p>
-  </div>
-</section>
+</div>
 
 <script>
-(() => {
-  "use strict";
-  const canvas = document.querySelector("#game");
-  const ctx = canvas.getContext("2d");
-  const $ = s => document.querySelector(s);
-  const W = canvas.width, H = canvas.height;
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const W = canvas.width, H = canvas.height;
 
-  const DIFFICULTIES = {
-    Easy:   { spawnBase:1.8, spawnMin:.6,  speedMult:.8,  growth:.005, maxEnemies:25, stamDrain:25, powerupEvery:6,  shieldTime:6, speedTime:4, freezeTime:3, color:"#4caf50" },
-    Normal: { spawnBase:1.3, spawnMin:.3,  speedMult:1,   growth:.01,  maxEnemies:45, stamDrain:35, powerupEvery:8,  shieldTime:5, speedTime:3, freezeTime:3, color:"#ffcc00" },
-    Insane: { spawnBase:.9,  spawnMin:.12, speedMult:1.35,growth:.02,  maxEnemies:80, stamDrain:50, powerupEvery:11, shieldTime:3, speedTime:2, freezeTime:2, color:"#ff3b3b" }
+const keys = Object.create(null);
+let state = 'menu';
+let lastTime = performance.now();
+let ambientTime = 0;
+let pointer = { x: W / 2, y: H / 2, inside: false };
+
+let player, enemies, pickups, particles;
+let wave, enemiesLeft, spawnTimer, intermission;
+let elapsed, stamina, xp, level, pendingLevels, offer;
+let effects, stats, chosen;
+let attackCooldown = 0, slashTimer = 0, slashAngle = 0, hitThisSwing;
+let message = '', messageTimer = 0;
+let shake = 0, flash = 0, tokenFx = null;
+
+const DIFFICULTIES = [
+  { name: 'Easy', enemySpeed: 0.82, spawnRate: 0.92, color: '#67dd85' },
+  { name: 'Normal', enemySpeed: 1, spawnRate: 1, color: '#f2c14e' },
+  { name: 'Insane', enemySpeed: 1.25, spawnRate: 1.18, color: '#ff6577' }
+];
+let difficultyIndex = 1;
+
+const BUFFS = [
+  { name: 'Swift Feet', desc: '+20% movement speed', apply: () => stats.speed *= 1.2 },
+  { name: 'Sharpened Cane', desc: '+1 cane damage', apply: () => stats.damage += 1 },
+  { name: 'Wide Swing', desc: '+18 attack reach', apply: () => stats.reach += 18 },
+  { name: 'Quick Hands', desc: 'Attack 15% faster', apply: () => stats.cooldown *= 0.85 },
+  { name: 'Halo Shield', desc: '+1 free hit block', apply: () => stats.charges++ },
+  { name: 'Iron Stamina', desc: '+35 max stamina', apply: () => { stats.maxStamina += 35; stamina += 35; } }
+];
+
+const POWERUPS = {
+  shield: { color: '#69ddff', icon: 'S', name: 'Shield' },
+  speed:  { color: '#ffe36e', icon: 'T', name: 'Turbo' },
+  freeze: { color: '#bd8cff', icon: 'F', name: 'Freeze' },
+  smash:  { color: '#ff874c', icon: 'C', name: 'Cane Smash' },
+  pirate: { color: '#ffd34d', icon: 'P', name: 'Pirate Token' }
+};
+
+const CARD_W = 220, CARD_H = 230, CARD_Y = 205;
+const cardX = i => 95 + i * 240;
+
+function resetGame() {
+  const diff = DIFFICULTIES[difficultyIndex];
+  player = { x: W / 2, y: H / 2, r: 17, walk: 0, lastDx: 1, lastDy: 0 };
+  enemies = [];
+  pickups = [];
+  particles = [];
+  wave = 0;
+  enemiesLeft = 0;
+  spawnTimer = 0;
+  intermission = 0;
+  elapsed = 0;
+  stamina = 100;
+  xp = 0;
+  level = 1;
+  pendingLevels = 0;
+  offer = [];
+  chosen = [];
+  effects = { shield: 0, speed: 0, freeze: 0, invulnerable: 0 };
+  stats = { speed: 220, damage: 1, reach: 76, cooldown: 0.42, charges: 0, maxStamina: 100 };
+  attackCooldown = 0;
+  slashTimer = 0;
+  hitThisSwing = new Set();
+  message = '';
+  messageTimer = 0;
+  shake = 0;
+  flash = 0;
+  tokenFx = null;
+  startWave();
+  state = 'play';
+}
+
+function startWave() {
+  wave++;
+  enemiesLeft = 4 + wave * 2;
+  spawnTimer = 0.35;
+  intermission = 0;
+  showMessage(`WAVE ${wave} — HERE THEY COME!`, 2);
+}
+
+function showMessage(text, duration = 1.5) {
+  message = text;
+  messageTimer = duration;
+}
+
+function xpNeeded() {
+  return 10 + level * 6;
+}
+
+function makeOffer() {
+  const pool = [...BUFFS];
+  const cards = [];
+  while (cards.length < 3 && pool.length) {
+    cards.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+  }
+  return cards;
+}
+
+function gainXP(amount) {
+  xp += amount;
+  while (xp >= xpNeeded()) {
+    xp -= xpNeeded();
+    level++;
+    pendingLevels++;
+  }
+}
+
+function chooseBuff(index) {
+  if (state !== 'levelup' || !offer[index]) return;
+  offer[index].apply();
+  chosen.push(offer[index].name);
+  pendingLevels--;
+  if (pendingLevels > 0) {
+    offer = makeOffer();
+  } else {
+    state = 'play';
+  }
+}
+
+function getPointerPosition(event) {
+  const rect = canvas.getBoundingClientRect();
+  return {
+    x: (event.clientX - rect.left) * W / rect.width,
+    y: (event.clientY - rect.top) * H / rect.height
   };
-  const CREATURES = [
-    { name:"Timber Thumper", color:"#9b6035", r:26, speed:1.2, type:"chase" },
-    { name:"Tutu Tornado", color:"#ff70b7", r:18, speed:2.4, type:"wobble" },
-    { name:"Jetto Bomber", color:"#52a9ff", r:22, speed:4, type:"dash", after:20 },
-    { name:"Drum Frog", color:"#52c867", r:16, speed:0, type:"hop" }
-  ];
-  const POWERUPS = [
-    {name:"Shield", icon:"S", color:"#66d9ff"},
-    {name:"Turbo", icon:"T", color:"#ffe066"},
-    {name:"Freeze", icon:"F", color:"#b388ff"},
-    {name:"Cane Smash", icon:"C", color:"#ff8a3d"},
-    {name:"Pirate Token", icon:"P", color:"#e8c35a"}
-  ];
-  const RARITIES = [
-    ["Common",1,.50],["Uncommon",1.5,.25],["Rare",2,.13],
-    ["Epic",2.5,.07],["Legendary",3,.035],["Angelic",4,.015]
-  ];
-  const BUFFS = [
-    ["Swift Feet","Movement speed +"],["Second Wind","Restores stamina"],
-    ["Iron Lungs","Sprint stamina drain reduced"],["Deep Breath","Stamina recovery +"],
-    ["Long Charm","Power-ups last longer"],["Scholar's Eye","More XP from orbs"],
-    ["Ghost Step","Briefly avoids enemy contact"],["Bell of Calm","Briefly slows enemies"],
-    ["Halo Shield","Adds a protective hit"],["Angel's Grace","Brief invulnerability"]
-  ];
-  let keys = {}, state = "menu", last = 0, elapsed = 0, spawnClock = 0, powerClock = 0;
-  let enemies = [], drops = [], xpOrbs = [], effects = [], levelData = null;
-  let level = 1, xp = 0, xpNext = 5, score = 0, stamina = 100;
-  let buffs = {}, controls = readControls();
-  let player = {x:W/2,y:H/2,r:14,speed:190,shields:0,ghost:0,grace:0};
-  let currentDifficulty = "Normal";
+}
 
-  function readControls() {
-    try { return {...{up:"w",down:"s",left:"a",right:"d",sprint:"Shift"}, ...JSON.parse(localStorage.getItem("hirshControls")||"{}")}; }
-    catch { return {up:"w",down:"s",left:"a",right:"d",sprint:"Shift"}; }
+canvas.addEventListener('pointermove', event => {
+  pointer = { ...getPointerPosition(event), inside: true };
+});
+canvas.addEventListener('pointerleave', () => pointer.inside = false);
+
+canvas.addEventListener('click', event => {
+  const p = getPointerPosition(event);
+
+  if (state === 'menu') {
+    if (p.y > 385 && p.y < 465) resetGame();
+    else if (p.y > 300 && p.y < 360) {
+      difficultyIndex = (difficultyIndex + 1) % DIFFICULTIES.length;
+    }
+    return;
   }
-  function saveScore() {
-    const list = JSON.parse(localStorage.getItem("hirshScores") || "[]");
-    list.push({score:Math.floor(score), time:Math.floor(elapsed), difficulty:currentDifficulty});
-    list.sort((a,b)=>b.time-a.time); localStorage.setItem("hirshScores",JSON.stringify(list.slice(0,10)));
-  }
-  function customLevel() {
-    if (!location.hash.startsWith("#level=")) return null;
-    try { return JSON.parse(decodeURIComponent(location.hash.slice(7))); } catch { return null; }
-  }
-  function reset() {
-    elapsed=0; spawnClock=0; powerClock=0; enemies=[]; drops=[]; xpOrbs=[]; effects=[];
-    level=1; xp=0; xpNext=5; score=0; stamina=100; buffs={};
-    player={x:W/2,y:H/2,r:14,speed:190,shields:0,ghost:0,grace:0};
-    levelData=customLevel();
-    if (levelData && Array.isArray(levelData.objects)) {
-      const start=levelData.objects.find(o=>o.type==="start");
-      if(start){player.x=start.x/W*W;player.y=start.y/H*H;}
-      for(const o of levelData.objects) {
-        if(o.type==="creature") spawnCreature(o.creature || 0, o.x, o.y);
-        if(o.type==="powerup") drops.push({x:o.x,y:o.y,...POWERUPS[Math.max(0,POWERUPS.findIndex(p=>p.name===o.powerup))]});
+
+  if (state === 'levelup') {
+    for (let i = 0; i < offer.length; i++) {
+      const x = cardX(i);
+      if (p.x >= x && p.x <= x + CARD_W && p.y >= CARD_Y && p.y <= CARD_Y + CARD_H) {
+        chooseBuff(i);
+        return;
       }
     }
-    state="playing"; hideMenu();
-    last=performance.now(); requestAnimationFrame(loop);
+    return;
   }
-  function spawnCreature(index, x, y) {
-    const c=CREATURES[index]||CREATURES[0];
-    if(x==null){ const edge=Math.floor(Math.random()*4); x=edge===0?0:edge===1?W:Math.random()*W; y=edge===2?0:edge===3?H:Math.random()*H; }
-    enemies.push({x,y,r:c.r,color:c.color,speed:c.speed*DIFFICULTIES[currentDifficulty].speedMult,type:c.type,name:c.name,phase:Math.random()*8, dash:0, hop:1+Math.random()*2});
-  }
-  function spawnDrop() {
-    if(Math.random()<.01){ drops.push({x:30+Math.random()*(W-60),y:30+Math.random()*(H-60),...POWERUPS[4]}); return; }
-    const p=POWERUPS[Math.floor(Math.random()*4)];
-    drops.push({x:30+Math.random()*(W-60),y:30+Math.random()*(H-60),...p});
-  }
-  function pickBuff() {
-    let n=Math.random(), total=0, rarity=RARITIES.at(-1);
-    for(const r of RARITIES){total+=r[2];if(n<=total){rarity=r;break;}}
-    const b=BUFFS[Math.floor(Math.random()*BUFFS.length)];
-    const mult=rarity[1];
-    switch(b[0]){
-      case "Swift Feet": player.speed=190*(1+.12*mult); break;
-      case "Second Wind": stamina=Math.min(100,stamina+35*mult); break;
-      case "Iron Lungs": buffs.iron=20*mult; break;
-      case "Deep Breath": buffs.breath=20*mult; break;
-      case "Long Charm": buffs.charm=20*mult; break;
-      case "Scholar's Eye": buffs.scholar=20*mult; break;
-      case "Ghost Step": player.ghost=3*mult; break;
-      case "Bell of Calm": buffs.calm=3*mult; break;
-      case "Halo Shield": player.shields+=Math.max(1,Math.round(mult)); break;
-      case "Angel's Grace": player.grace=2*mult; break;
-    }
-    effects.push(`${rarity[0]} ${b[0]}`);
-  }
-  function collect(d) {
-    if(d.icon==="S"){ player.shields++; buffs.shield=DIFFICULTIES[currentDifficulty].shieldTime; }
-    if(d.icon==="T") buffs.turbo=DIFFICULTIES[currentDifficulty].speedTime;
-    if(d.icon==="F") buffs.freeze=DIFFICULTIES[currentDifficulty].freezeTime;
-    if(d.icon==="C") enemies=[];
-    if(d.icon==="P"){
-      player.shields+=3; buffs.turbo=10; buffs.freeze=8; buffs.calm=8; buffs.charm=10; player.ghost=8; player.grace=8; stamina=100;
-    }
-    score+=100; pickBuff();
-  }
-  function update(dt) {
-    const cfg=DIFFICULTIES[currentDifficulty];
-    elapsed+=dt; score+=dt*10;
-    for(const k in buffs) buffs[k]=Math.max(0,buffs[k]-dt);
-    player.ghost=Math.max(0,player.ghost-dt); player.grace=Math.max(0,player.grace-dt);
-    const sprint=(keys[controls.sprint]||keys["shift"])&&stamina>0;
-    let dx=0,dy=0;
-    if(keys[controls.left]||keys.arrowleft)dx--;
-    if(keys[controls.right]||keys.arrowright)dx++;
-    if(keys[controls.up]||keys.arrowup)dy--;
-    if(keys[controls.down]||keys.arrowdown)dy++;
-    const norm=Math.hypot(dx,dy)||1, mult=(sprint?1.65:1)*(buffs.turbo>0?1.55:1);
-    player.x=Math.max(player.r,Math.min(W-player.r,player.x+dx/norm*player.speed*mult*dt));
-    player.y=Math.max(player.r,Math.min(H-player.r,player.y+dy/norm*player.speed*mult*dt));
-    stamina=Math.max(0,Math.min(100,stamina+(sprint?-cfg.stamDrain/(1+(buffs.iron>0?1:0)):22*(buffs.breath>0?1.5:1))*dt));
 
-    if(!levelData){
-      spawnClock+=dt; const interval=Math.max(cfg.spawnMin,cfg.spawnBase-elapsed*cfg.growth);
-      if(spawnClock>=interval && enemies.length<cfg.maxEnemies){
-        spawnClock=0;
-        const eligible=CREATURES.map((c,i)=>i).filter(i=>!CREATURES[i].after||elapsed>=CREATURES[i].after);
-        spawnCreature(eligible[Math.floor(Math.random()*eligible.length)]);
-      }
-      powerClock+=dt; if(powerClock>=cfg.powerupEvery){powerClock=0;spawnDrop();}
+  if (state === 'over') {
+    if (p.y > 350 && p.y < 445) resetGame();
+    else if (p.y >= 445) state = 'menu';
+    return;
+  }
+
+  if (state === 'play') {
+    attackAt(p.x, p.y);
+  }
+});
+
+addEventListener('keydown', event => {
+  const key = event.key.toLowerCase();
+  keys[key] = true;
+
+  if (event.code === 'Space') {
+    event.preventDefault();
+    if (state === 'menu' || state === 'over') resetGame();
+    else if (state === 'play' && !event.repeat) attackForward();
+  }
+
+  if (key === 'escape' && state !== 'menu') {
+    state = 'menu';
+    return;
+  }
+
+  if (state === 'menu') {
+    if (key === 'arrowleft' || key === 'a') {
+      difficultyIndex = (difficultyIndex + DIFFICULTIES.length - 1) % DIFFICULTIES.length;
     }
-    const frozen=buffs.freeze>0||buffs.calm>0;
-    for(const e of enemies){
-      if(frozen)continue;
-      e.phase+=dt;
-      const angle=Math.atan2(player.y-e.y,player.x-e.x);
-      let a=angle, sp=e.speed;
-      if(e.type==="wobble"){a+=Math.sin(e.phase*8)*.45;}
-      if(e.type==="dash"){ if(e.dash<=0){e.dash=.5;e.dashAngle=angle;} a=e.dashAngle; e.dash-=dt; sp*=1.4; }
-      if(e.type==="hop"){e.hop-=dt;if(e.hop<=0){e.hop=1.7;e.x+=Math.cos(angle)*75;e.y+=Math.sin(angle)*75;} sp=0; }
-      e.x+=Math.cos(a)*sp*60*dt; e.y+=Math.sin(a)*sp*60*dt;
-      e.x=Math.max(e.r,Math.min(W-e.r,e.x)); e.y=Math.max(e.r,Math.min(H-e.r,e.y));
-      const dist=Math.hypot(player.x-e.x,player.y-e.y);
-      if(dist<player.r+e.r && player.ghost<=0 && player.grace<=0){
-        if(player.shields>0){player.shields--;e.x+=Math.cos(angle)*65;e.y+=Math.sin(angle)*65;player.grace=.5;}
-        else {state="over";saveScore();showMenu("Game over",`Survived ${Math.floor(elapsed)}s · Score ${Math.floor(score)} · Level ${level}`);return;}
+    if (key === 'arrowright' || key === 'd') {
+      difficultyIndex = (difficultyIndex + 1) % DIFFICULTIES.length;
+    }
+    if (key === 'enter') resetGame();
+  }
+
+  if (state === 'levelup' && ['1', '2', '3'].includes(key)) {
+    chooseBuff(Number(key) - 1);
+  }
+
+  if (state === 'play' && key === 'j' && !event.repeat) attackForward();
+});
+addEventListener('keyup', event => keys[event.key.toLowerCase()] = false);
+
+function attackForward() {
+  if (pointer.inside) attackAt(pointer.x, pointer.y);
+  else attackAt(player.x + player.lastDx * 100, player.y + player.lastDy * 100);
+}
+
+function attackAt(x, y) {
+  if (state !== 'play' || attackCooldown > 0) return;
+  const dx = x - player.x, dy = y - player.y;
+  slashAngle = Math.atan2(dy, dx);
+  if (Math.hypot(dx, dy) > 0) {
+    player.lastDx = dx / Math.hypot(dx, dy);
+    player.lastDy = dy / Math.hypot(dx, dy);
+  }
+  slashTimer = 0.22;
+  attackCooldown = stats.cooldown;
+  hitThisSwing = new Set();
+}
+
+function spawnEnemy() {
+  const diff = DIFFICULTIES[difficultyIndex];
+  const side = Math.floor(Math.random() * 4);
+  let x, y;
+  if (side === 0) { x = -25; y = Math.random() * H; }
+  else if (side === 1) { x = W + 25; y = Math.random() * H; }
+  else if (side === 2) { x = Math.random() * W; y = -25; }
+  else { x = Math.random() * W; y = H + 25; }
+
+  let type = 'grunt';
+  if (wave >= 2 && Math.random() < 0.28) type = 'runner';
+  if (wave >= 3 && Math.random() < 0.16) type = 'brute';
+
+  const settings = {
+    grunt: { r: 17, speed: 65, hp: 1, color: '#b56b42', xp: 2 },
+    runner: { r: 13, speed: 112, hp: 1, color: '#e65d9a', xp: 3 },
+    brute: { r: 25, speed: 42, hp: 2 + Math.floor(wave / 5), color: '#6878d8', xp: 5 }
+  }[type];
+
+  const scale = diff.enemySpeed * (1 + wave * 0.035);
+  enemies.push({
+    x, y, type, ...settings,
+    speed: settings.speed * scale,
+    hp: settings.hp,
+    maxHp: settings.hp,
+    r: settings.r,
+    color: settings.color,
+    xp: settings.xp
+  });
+}
+
+function spawnPowerup(type, x, y) {
+  if (!type) {
+    const roll = Math.random();
+    type = roll < 0.07 ? 'pirate' :
+      ['shield', 'speed', 'freeze', 'smash'][Math.floor(Math.random() * 4)];
+  }
+  pickups.push({ type, x, y, r: 15, life: 12, spin: Math.random() * 6 });
+}
+
+function activatePowerup(type) {
+  if (type === 'shield') {
+    effects.shield = 7;
+    showMessage('SHIELD UP!');
+  } else if (type === 'speed') {
+    effects.speed = 6;
+    showMessage('TURBO TIME!');
+  } else if (type === 'freeze') {
+    effects.freeze = 3.5;
+    showMessage('THE SWARM IS FROZEN!');
+  } else if (type === 'smash') {
+    const count = enemies.length;
+    enemies = [];
+    shake = 12;
+    flash = 0.18;
+    showMessage(`CANE SMASH! ${count} CREATURES CLEARED!`, 2);
+  } else if (type === 'pirate') {
+    BUFFS.forEach(buff => {
+      buff.apply();
+      chosen.push(buff.name);
+    });
+    triggerPirateAnimation();
+  }
+}
+
+function triggerPirateAnimation() {
+  tokenFx = {
+    t: 0,
+    particles: Array.from({ length: 90 }, () => ({
+      a: Math.random() * Math.PI * 2,
+      r: 20 + Math.random() * 250,
+      speed: 40 + Math.random() * 250,
+      size: 2 + Math.random() * 5,
+      color: ['#fff2a6', '#ffc943', '#ff8c42', '#ffffff'][Math.floor(Math.random() * 4)]
+    }))
+  };
+  shake = 16;
+  flash = 0.55;
+  showMessage('THE PIRATE TOKEN! ALL BUFFS UNLOCKED!', 3);
+}
+
+function hurtPlayer(enemy) {
+  if (effects.invulnerable > 0) return;
+
+  if (effects.shield > 0 || stats.charges > 0) {
+    if (effects.shield > 0) effects.shield = 0;
+    else stats.charges--;
+    effects.invulnerable = 1.1;
+    const angle = Math.atan2(player.y - enemy.y, player.x - enemy.x);
+    enemy.x -= Math.cos(angle) * 95;
+    enemy.y -= Math.sin(angle) * 95;
+    shake = 8;
+    showMessage('HIT BLOCKED!');
+  } else {
+    state = 'over';
+    shake = 12;
+  }
+}
+
+function update(dt) {
+  ambientTime += dt;
+  if (flash > 0) flash = Math.max(0, flash - dt);
+  if (shake > 0) shake = Math.max(0, shake - dt * 24);
+  if (tokenFx) {
+    tokenFx.t += dt;
+    if (tokenFx.t > 3.1) tokenFx = null;
+  }
+
+  if (state !== 'play') return;
+
+  elapsed += dt;
+  if (messageTimer > 0) messageTimer -= dt;
+  attackCooldown = Math.max(0, attackCooldown - dt);
+  slashTimer = Math.max(0, slashTimer - dt);
+
+  for (const key in effects) {
+    if (effects[key] > 0) effects[key] = Math.max(0, effects[key] - dt);
+  }
+
+  // Movement
+  let dx = 0, dy = 0;
+  if (keys.w || keys.arrowup) dy--;
+  if (keys.s || keys.arrowdown) dy++;
+  if (keys.a || keys.arrowleft) dx--;
+  if (keys.d || keys.arrowright) dx++;
+
+  const moving = dx !== 0 || dy !== 0;
+  if (moving) {
+    const mag = Math.hypot(dx, dy);
+    dx /= mag; dy /= mag;
+    player.lastDx = dx; player.lastDy = dy;
+  }
+
+  const sprinting = keys.shift && stamina > 0 && moving;
+  const speedBoost = effects.speed > 0 ? 1.55 : 1;
+  const moveSpeed = stats.speed * speedBoost * (sprinting ? 1.45 : 1);
+  player.x = Math.max(player.r, Math.min(W - player.r, player.x + dx * moveSpeed * dt));
+  player.y = Math.max(player.r, Math.min(H - player.r, player.y + dy * moveSpeed * dt));
+  if (moving) player.walk += dt * 13;
+
+  stamina = sprinting
+    ? Math.max(0, stamina - 34 * dt)
+    : Math.min(stats.maxStamina, stamina + 21 * dt);
+
+  // Spawn the current wave
+  const diff = DIFFICULTIES[difficultyIndex];
+  if (enemiesLeft > 0) {
+    spawnTimer -= dt;
+    if (spawnTimer <= 0) {
+      spawnEnemy();
+      enemiesLeft--;
+      spawnTimer = Math.max(0.32, (0.95 - wave * 0.025) / diff.spawnRate);
+    }
+  }
+
+  // Move enemies and check cane hits
+  const frozen = effects.freeze > 0;
+  for (const e of enemies) {
+    if (!frozen) {
+      const angle = Math.atan2(player.y - e.y, player.x - e.x);
+      e.x += Math.cos(angle) * e.speed * dt;
+      e.y += Math.sin(angle) * e.speed * dt;
+    }
+
+    if (slashTimer > 0 && !hitThisSwing.has(e)) {
+      const ex = e.x - player.x, ey = e.y - player.y;
+      const distance = Math.hypot(ex, ey);
+      const angleToEnemy = Math.atan2(ey, ex);
+      let angleDiff = Math.atan2(
+        Math.sin(angleToEnemy - slashAngle),
+        Math.cos(angleToEnemy - slashAngle)
+      );
+      if (distance < stats.reach + e.r && Math.abs(angleDiff) < 0.95) {
+        hitThisSwing.add(e);
+        e.hp -= stats.damage;
+        const knock = Math.atan2(ey, ex);
+        e.x += Math.cos(knock) * 45;
+        e.y += Math.sin(knock) * 45;
+        makeHitParticles(e.x, e.y, e.color);
+        if (e.hp <= 0) {
+          gainXP(e.xp);
+          enemies.splice(enemies.indexOf(e), 1);
+        }
       }
     }
-    for(let i=drops.length-1;i>=0;i--){const d=drops[i];if(Math.hypot(player.x-d.x,player.y-d.y)<player.r+12){collect(d);drops.splice(i,1);}}
-    for(let i=xpOrbs.length-1;i>=0;i--){const o=xpOrbs[i];if(Math.hypot(player.x-o.x,player.y-o.y)<player.r+o.r){xp+=Math.round(1*(buffs.scholar>0?2:1));xpOrbs.splice(i,1);if(xp>=xpNext){xp-=xpNext;level++;xpNext=Math.ceil(xpNext*1.45);pickBuff();}}}
-    if(Math.random()<dt*.11 && xpOrbs.length<18) xpOrbs.push({x:20+Math.random()*(W-40),y:20+Math.random()*(H-40),r:5});
+
+    if (Math.hypot(e.x - player.x, e.y - player.y) < e.r + player.r - 5) {
+      hurtPlayer(e);
+      if (state === 'over') return;
+    }
   }
-  function draw() {
-    ctx.clearRect(0,0,W,H);
-    ctx.strokeStyle="#222b39";ctx.lineWidth=1;
-    for(let x=0;x<W;x+=40){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke();}
-    for(let y=0;y<H;y+=40){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke();}
-    for(const o of xpOrbs){ctx.fillStyle="#ad8cff";ctx.beginPath();ctx.arc(o.x,o.y,o.r,0,Math.PI*2);ctx.fill();}
-    for(const d of drops){ctx.fillStyle=d.color;ctx.beginPath();ctx.arc(d.x,d.y,12,0,Math.PI*2);ctx.fill();ctx.fillStyle="#10131a";ctx.font="bold 13px sans-serif";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(d.icon,d.x,d.y);}
-    for(const e of enemies){ctx.fillStyle=e.color;ctx.beginPath();ctx.arc(e.x,e.y,e.r,0,Math.PI*2);ctx.fill();ctx.fillStyle="#fff";ctx.font="10px sans-serif";ctx.textAlign="center";ctx.fillText(e.name.split(" ")[0],e.x,e.y-e.r-5);}
-    ctx.fillStyle=player.grace>0?"#fff":player.shields>0?"#66d9ff":"#f1f3f7";
-    ctx.beginPath();ctx.arc(player.x,player.y,player.r,0,Math.PI*2);ctx.fill();
-    ctx.fillStyle="#10131a";ctx.font="bold 10px sans-serif";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText("H",player.x,player.y);
-    ctx.fillStyle="#293346";ctx.fillRect(12,H-22,120,9);ctx.fillStyle="#62d98b";ctx.fillRect(12,H-22,120*stamina/100,9);
+
+  // Pick up items
+  for (const p of pickups) {
+    p.life -= dt;
+    p.spin += dt * 3;
+    if (Math.hypot(p.x - player.x, p.y - player.y) < p.r + player.r) {
+      activatePowerup(p.type);
+      gainXP(p.type === 'pirate' ? 8 : 3);
+      p.life = 0;
+    }
   }
-  function loop(now) {
-    if(state!=="playing")return;
-    const dt=Math.min(.05,(now-last)/1000);last=now;
-    update(dt);draw();
-    $("#status").textContent=`${Math.floor(elapsed)}s survived · ${state==="playing"?"Stay alive!":""}`;
-    $("#stats").textContent=`Score ${Math.floor(score)} · Level ${level} · XP ${xp}/${xpNext} · Enemies ${enemies.length} · Shields ${player.shields}`;
-    $("#buffs").textContent=Object.entries(buffs).filter(([,v])=>v>0).map(([k,v])=>`${k} ${Math.ceil(v)}s`).join(" · ");
-    requestAnimationFrame(loop);
+  pickups = pickups.filter(p => p.life > 0);
+
+  // Wave clear and rewards
+  if (enemiesLeft === 0 && enemies.length === 0 && intermission === 0) {
+    intermission = 2.7;
+    showMessage(`WAVE ${wave} CLEARED!`, 2);
+    const px = Math.max(70, Math.min(W - 70, player.x + (Math.random() - 0.5) * 180));
+    const py = Math.max(70, Math.min(H - 70, player.y + (Math.random() - 0.5) * 180));
+    spawnPowerup(wave % 5 === 0 ? 'pirate' : undefined, px, py);
+  } else if (intermission > 0) {
+    intermission -= dt;
+    if (intermission <= 0) startWave();
   }
-  function showMenu(title,text) {
-    $("#menuTitle").textContent=title;$("#menuText").textContent=text;
-    $("#mainActions").classList.remove("hidden");$("#menuExtra").classList.add("hidden");
-    $("#menu").classList.remove("hidden");
+
+  if (pendingLevels > 0 && state === 'play') {
+    offer = makeOffer();
+    state = 'levelup';
   }
-  function hideMenu(){$("#menu").classList.add("hidden");}
-  $("#playBtn").onclick=reset;
-  $("#restartBtn").onclick=reset;
-  $("#menuBtn").onclick=()=>showMenu("Paused","Select Start game to begin a new run.");
-  $("#difficulty").onchange=e=>currentDifficulty=e.target.value;
-  $("#scoresBtn").onclick=()=>{
-    const scores=JSON.parse(localStorage.getItem("hirshScores")||"[]");
-    $("#mainActions").classList.add("hidden");$("#menuExtra").classList.remove("hidden");
-    $("#menuText").textContent="Best survival times on this browser.";
-    $("#menuExtra").innerHTML=`<ol class="scores">${scores.length?scores.map(s=>`<li>${s.time}s — ${s.score} points (${s.difficulty})</li>`).join(""):"No scores yet."}</ol><button id="backBtn">Back</button>`;
-    $("#backBtn").onclick=()=>showMenu("Hirsh: Last One Standing","Survive as long as you can.");
-  };
-  $("#settingsBtn").onclick=()=>{
-    $("#mainActions").classList.add("hidden");$("#menuExtra").classList.remove("hidden");
-    $("#menuText").textContent="Controls are saved in this browser. Click a field and press the key you want.";
-    const rows=Object.entries(controls).map(([name,key])=>`<label>${name}: <input data-key="${name}" value="${key}" maxlength="12"></label>`).join("<br><br>");
-    $("#menuExtra").innerHTML=`${rows}<br><br><button id="saveControls">Save</button> <button id="backBtn">Back</button>`;
-    $("#menuExtra").querySelectorAll("input").forEach(i=>i.onkeydown=e=>{e.preventDefault();i.value=e.key;});
-    $("#saveControls").onclick=()=>{ $("#menuExtra").querySelectorAll("input").forEach(i=>controls[i.dataset.key]=i.value.toLowerCase());localStorage.setItem("hirshControls",JSON.stringify(controls));showMenu("Saved","Control settings updated."); };
-    $("#backBtn").onclick=()=>showMenu("Hirsh: Last One Standing","Survive as long as you can.");
-  };
-  window.addEventListener("keydown",e=>{keys[e.key.toLowerCase()]=true;if([" ","arrowup","arrowdown","arrowleft","arrowright"].includes(e.key.toLowerCase()))e.preventDefault();if(e.code==="Space"&&state!=="playing")reset();});
-  window.addEventListener("keyup",e=>keys[e.key.toLowerCase()]=false);
-  showMenu("Hirsh: Last One Standing","Survive as long as you can. Creatures spawn faster over time. Use sprint carefully and collect buffs.");
+
+  particles = particles.filter(p => {
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.life -= dt;
+    return p.life > 0;
+  });
+}
+
+function makeHitParticles(x, y, color) {
+  for (let i = 0; i < 7; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const s = 40 + Math.random() * 130;
+    particles.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 0.35, max: 0.35, color });
+  }
+}
+
+function drawBackground() {
+  const gradient = ctx.createLinearGradient(0, 0, W, H);
+  gradient.addColorStop(0, '#171827');
+  gradient.addColorStop(1, '#10131d');
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.strokeStyle = 'rgba(255,255,255,0.045)';
+  ctx.lineWidth = 1;
+  for (let x = 20; x < W; x += 40) {
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+  }
+  for (let y = 20; y < H; y += 40) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+  }
+}
+
+function drawPlayer() {
+  const bob = Math.sin(player.walk) * 2;
+  ctx.save();
+  ctx.translate(player.x, player.y + bob);
+
+  if (effects.shield > 0 || effects.invulnerable > 0) {
+    ctx.strokeStyle = 'rgba(105,221,255,0.8)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(0, 0, player.r + 8 + Math.sin(ambientTime * 10) * 2, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  ctx.fillStyle = '#35364b';
+  ctx.fillRect(-9, 12, 6, 12);
+  ctx.fillRect(3, 12, 6, 12);
+  ctx.fillStyle = '#708d70';
+  ctx.beginPath(); ctx.arc(0, 0, player.r, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#f0d0ae';
+  ctx.beginPath(); ctx.arc(0, -5, 8, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#111';
+  ctx.fillRect(-4, -7, 2, 2);
+  ctx.fillRect(3, -7, 2, 2);
+  ctx.strokeStyle = '#a8773a';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(14, 2);
+  ctx.lineTo(24, 22);
+  ctx.stroke();
+
+  if (slashTimer > 0) {
+    const progress = slashTimer / 0.22;
+    ctx.globalAlpha = Math.min(1, progress * 1.5);
+    ctx.strokeStyle = '#fff2a0';
+    ctx.lineWidth = 8;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(0, 0, stats.reach * 0.78, slashAngle - 0.95, slashAngle + 0.95);
+    ctx.stroke();
+    ctx.strokeStyle = '#ffb443';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(0, 0, stats.reach * 0.78, slashAngle - 0.95, slashAngle + 0.95);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  ctx.fillStyle = '#fff';
+  ctx.font = '12px Arial';
+  ctx.textAlign = 'center';
+  ctx.fillText('HIRSH', player.x, player.y - 28);
+}
+
+function drawEnemy(e) {
+  ctx.save();
+  ctx.translate(e.x, e.y);
+  ctx.fillStyle = e.color;
+
+  if (e.type === 'brute') {
+    ctx.beginPath();
+    ctx.roundRect(-e.r, -e.r, e.r * 2, e.r * 2, 8);
+    ctx.fill();
+    ctx.fillStyle = '#f2d9ba';
+    ctx.fillRect(-10, -5, 5, 5);
+    ctx.fillRect(5, -5, 5, 5);
+  } else if (e.type === 'runner') {
+    ctx.rotate(ambientTime * 4);
+    ctx.beginPath();
+    ctx.moveTo(-e.r, 0); ctx.lineTo(0, -e.r); ctx.lineTo(e.r, 0); ctx.lineTo(0, e.r);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.arc(0, 0, 4, 0, Math.PI * 2); ctx.fill();
+  } else {
+    ctx.fillRect(-e.r, -e.r * 0.65, e.r * 2, e.r * 1.3);
+    ctx.fillStyle = '#f1c783';
+    ctx.fillRect(-e.r * 0.4, -e.r * 0.25, 5, 5);
+    ctx.fillRect(e.r * 0.3, -e.r * 0.25, 5, 5);
+  }
+  ctx.restore();
+
+  if (e.maxHp > 1) {
+    ctx.fillStyle = '#333';
+    ctx.fillRect(e.x - 18, e.y - e.r - 11, 36, 4);
+    ctx.fillStyle = '#f45b69';
+    ctx.fillRect(e.x - 18, e.y - e.r - 11, 36 * (e.hp / e.maxHp), 4);
+  }
+}
+
+function drawPickup(p) {
+  const info = POWERUPS[p.type];
+  const pulse = 1 + Math.sin(ambientTime * 6 + p.spin) * 0.12;
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  ctx.scale(pulse, pulse);
+  if (p.type === 'pirate') {
+    ctx.shadowColor = '#ffd34d';
+    ctx.shadowBlur = 22;
+  }
+  ctx.fillStyle = info.color;
+  ctx.beginPath(); ctx.arc(0, 0, p.r, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#201a12';
+  ctx.font = 'bold 17px Arial';
+  ctx.textAlign = 'center';
+  ctx.fillText(info.icon, 0, 6);
+  ctx.restore();
+  ctx.fillStyle = info.color;
+  ctx.font = '11px Arial';
+  ctx.textAlign = 'center';
+  ctx.fillText(info.name, p.x, p.y - 22);
+}
+
+function drawHUD() {
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 18px Arial';
+  ctx.fillText(`WAVE ${wave}`, 18, 30);
+  ctx.font = '14px Arial';
+  ctx.fillStyle = '#c5c6d2';
+  ctx.fillText(`Enemies remaining: ${enemiesLeft + enemies.length}`, 18, 52);
+  ctx.fillText(`Level ${level}`, 18, 77);
+
+  ctx.fillStyle = '#30313f';
+  ctx.fillRect(18, 85, 150, 9);
+  ctx.fillStyle = '#8dc8ff';
+  ctx.fillRect(18, 85, 150 * (xp / xpNeeded()), 9);
+
+  ctx.fillStyle = '#30313f';
+  ctx.fillRect(W - 180, 18, 155, 12);
+  ctx.fillStyle = '#51d47a';
+  ctx.fillRect(W - 180, 18, 155 * (stamina / stats.maxStamina), 12);
+  ctx.fillStyle = '#fff';
+  ctx.font = '12px Arial';
+  ctx.fillText('STAMINA', W - 180, 45);
+
+  const diff = DIFFICULTIES[difficultyIndex];
+  ctx.fillStyle = diff.color;
+  ctx.font = '13px Arial';
+  ctx.fillText(diff.name, W - 180, 66);
+
+  let y = 88;
+  for (const key of ['shield', 'speed', 'freeze']) {
+    if (effects[key] > 0) {
+      ctx.fillStyle = POWERUPS[key].color;
+      ctx.fillText(`${POWERUPS[key].name}: ${effects[key].toFixed(1)}s`, W - 180, y);
+      y += 17;
+    }
+  }
+  if (stats.charges > 0) {
+    ctx.fillStyle = '#69ddff';
+    ctx.fillText(`Halo charges: ${stats.charges}`, W - 180, y);
+  }
+
+  if (messageTimer > 0) {
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#ffe177';
+    ctx.font = 'bold 22px Arial';
+    ctx.shadowColor = '#ffb52e';
+    ctx.shadowBlur = 14;
+    ctx.fillText(message, W / 2, H - 28);
+    ctx.shadowBlur = 0;
+  }
+
+  if (intermission > 0 && enemiesLeft === 0 && enemies.length === 0) {
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 28px Arial';
+    ctx.fillText(`NEXT WAVE IN ${Math.ceil(intermission)}...`, W / 2, 115);
+  }
+}
+
+function drawBuffCards() {
+  ctx.fillStyle = 'rgba(5,6,13,0.83)';
+  ctx.fillRect(0, 0, W, H);
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#ffd34d';
+  ctx.font = 'bold 35px Arial';
+  ctx.fillText(`LEVEL ${level} — CHOOSE A BUFF`, W / 2, 145);
+
+  offer.forEach((buff, i) => {
+    const x = cardX(i);
+    ctx.fillStyle = '#1c1d2b';
+    ctx.fillRect(x, CARD_Y, CARD_W, CARD_H);
+    ctx.strokeStyle = ['#63d8ff', '#ffbd59', '#c18cff'][i];
+    ctx.lineWidth = 3;
+    ctx.strokeRect(x, CARD_Y, CARD_W, CARD_H);
+
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 21px Arial';
+    ctx.fillText(buff.name, x + CARD_W / 2, CARD_Y + 70);
+    ctx.fillStyle = '#c6c7d2';
+    ctx.font = '15px Arial';
+    ctx.fillText(buff.desc, x + CARD_W / 2, CARD_Y + 120);
+    ctx.fillStyle = '#aaa';
+    ctx.font = '13px Arial';
+    ctx.fillText(`Press ${i + 1} or click`, x + CARD_W / 2, CARD_Y + CARD_H - 20);
+  });
+}
+
+function drawPirateAnimation() {
+  if (!tokenFx) return;
+  const t = tokenFx.t;
+  const progress = Math.min(1, t / 3.1);
+  ctx.fillStyle = `rgba(10,7,16,${0.62 * Math.sin(Math.PI * progress)})`;
+  ctx.fillRect(0, 0, W, H);
+
+  const cx = W / 2, cy = H / 2;
+  const burst = Math.min(1, t * 2);
+  for (const p of tokenFx.particles) {
+    const radius = p.r + p.speed * t;
+    const x = cx + Math.cos(p.a) * radius;
+    const y = cy + Math.sin(p.a) * radius;
+    ctx.globalAlpha = Math.max(0, 1 - t / 3.1);
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    ctx.arc(x, y, p.size * (1 - t / 4), 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  // Radiating gold rays
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(t * 0.7);
+  ctx.globalAlpha = (1 - progress) * 0.65;
+  for (let i = 0; i < 18; i++) {
+    ctx.rotate(Math.PI / 9);
+    ctx.fillStyle = i % 2 ? '#ffcf50' : '#fff0a6';
+    ctx.beginPath();
+    ctx.moveTo(0, -110 * burst);
+    ctx.lineTo(-8, -250 * burst);
+    ctx.lineTo(8, -250 * burst);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+  ctx.globalAlpha = 1;
+
+  // Spinning golden token
+  const coinScale = Math.max(0.08, Math.abs(Math.cos(t * 8)));
+  const coinY = cy + Math.sin(t * 4) * 10;
+  ctx.save();
+  ctx.translate(cx, coinY);
+  ctx.scale(coinScale, 1);
+  ctx.shadowColor = '#ffbf32';
+  ctx.shadowBlur = 35;
+  const grad = ctx.createRadialGradient(-12, -16, 2, 0, 0, 75);
+  grad.addColorStop(0, '#fff2a1');
+  grad.addColorStop(0.45, '#ffc83e');
+  grad.addColorStop(1, '#a85b12');
+  ctx.fillStyle = grad;
+  ctx.beginPath(); ctx.arc(0, 0, 68, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#fff0a0';
+  ctx.lineWidth = 5;
+  ctx.beginPath(); ctx.arc(0, 0, 57, 0, Math.PI * 2); ctx.stroke();
+  ctx.fillStyle = '#57340c';
+  ctx.font = 'bold 48px Arial';
+  ctx.textAlign = 'center';
+  ctx.fillText('P', 0, 17);
+  ctx.restore();
+
+  ctx.textAlign = 'center';
+  ctx.globalAlpha = Math.min(1, t * 2) * (t > 2.7 ? (3.1 - t) / 0.4 : 1);
+  ctx.fillStyle = '#fff2a6';
+  ctx.font = 'bold 32px Arial';
+  ctx.shadowColor = '#ffbb27';
+  ctx.shadowBlur = 18;
+  ctx.fillText('PIRATE TOKEN!', cx, H - 90);
+  ctx.font = 'bold 17px Arial';
+  ctx.fillText('EVERY UPGRADE IS YOURS', cx, H - 59);
+  ctx.shadowBlur = 0;
+  ctx.globalAlpha = 1;
+}
+
+function drawMenu() {
+  drawBackground();
+  const pulse = 1 + Math.sin(ambientTime * 2) * 0.015;
+  ctx.textAlign = 'center';
+
+  ctx.save();
+  ctx.translate(W / 2, 145);
+  ctx.scale(pulse, pulse);
+  ctx.fillStyle = '#ffd34d';
+  ctx.shadowColor = '#ffb52e';
+  ctx.shadowBlur = 22;
+  ctx.font = 'bold 47px Arial';
+  ctx.fillText('HIRSH VS. THE SWARM', 0, 0);
+  ctx.restore();
+
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = '#c8cada';
+  ctx.font = '18px Arial';
+  ctx.fillText('Fight through the waves. Grab the treasure. Don’t get caught.', W / 2, 195);
+
+  ctx.fillStyle = '#222536';
+  ctx.fillRect(W / 2 - 155, 245, 310, 58);
+  ctx.strokeStyle = DIFFICULTIES[difficultyIndex].color;
+  ctx.lineWidth = 2;
+  ctx.strokeRect(W / 2 - 155, 245, 310, 58);
+  ctx.fillStyle = DIFFICULTIES[difficultyIndex].color;
+  ctx.font = 'bold 20px Arial';
+  ctx.fillText(`DIFFICULTY: ${DIFFICULTIES[difficultyIndex].name}  ◀ ▶`, W / 2, 281);
+
+  ctx.fillStyle = '#e3b844';
+  ctx.fillRect(W / 2 - 125, 335, 250, 64);
+  ctx.fillStyle = '#231909';
+  ctx.font = 'bold 25px Arial';
+  ctx.fillText('START GAME', W / 2, 376);
+
+  ctx.fillStyle = '#aeb0bf';
+  ctx.font = '15px Arial';
+  ctx.fillText('Move: WASD / arrows     Attack: click / J     Sprint: Shift', W / 2, 455);
+  ctx.fillText('Clear waves to earn XP and choose powerful upgrades.', W / 2, 483);
+  ctx.fillText('Every 5th wave brings a Pirate Token — grab it for every buff at once!', W / 2, 511);
+
+  // A little animated token on the home screen
+  const bob = Math.sin(ambientTime * 2.5) * 5;
+  ctx.save();
+  ctx.translate(W / 2, 555 + bob);
+  ctx.rotate(ambientTime * 0.7);
+  ctx.fillStyle = '#ffc83e';
+  ctx.shadowColor = '#ffbf32';
+  ctx.shadowBlur = 18;
+  ctx.beginPath(); ctx.arc(0, 0, 17, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#57340c';
+  ctx.font = 'bold 20px Arial';
+  ctx.textAlign = 'center';
+  ctx.fillText('P', 0, 7);
+  ctx.restore();
+}
+
+function drawGameOver() {
+  ctx.fillStyle = 'rgba(0,0,0,0.76)';
+  ctx.fillRect(0, 0, W, H);
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#ff777d';
+  ctx.font = 'bold 48px Arial';
+  ctx.fillText('HIRSH GOT CAUGHT', W / 2, 210);
+  ctx.fillStyle = '#fff';
+  ctx.font = '22px Arial';
+  ctx.fillText(`You made it to wave ${wave}`, W / 2, 260);
+  ctx.fillStyle = '#f2c14e';
+  ctx.fillRect(W / 2 - 125, 330, 250, 58);
+  ctx.fillStyle = '#241a0a';
+  ctx.font = 'bold 21px Arial';
+  ctx.fillText('TRY AGAIN', W / 2, 367);
+  ctx.fillStyle = '#ddd';
+  ctx.font = '16px Arial';
+  ctx.fillText('Press Space to restart · Click below to return home', W / 2, 430);
+  ctx.fillStyle = '#888';
+  ctx.fillText('RETURN HOME', W / 2, 475);
+}
+
+function draw() {
+  if (state === 'menu') {
+    drawMenu();
+    return;
+  }
+
+  ctx.save();
+  if (shake > 0) {
+    ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
+  }
+  drawBackground();
+  pickups.forEach(drawPickup);
+  enemies.forEach(drawEnemy);
+  if (player) drawPlayer();
+
+  for (const p of particles) {
+    ctx.globalAlpha = p.life / p.max;
+    ctx.fillStyle = p.color;
+    ctx.beginPath(); ctx.arc(p.x, p.y, 3, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  ctx.restore();
+
+  drawHUD();
+
+  if (state === 'levelup') drawBuffCards();
+  if (state === 'over') drawGameOver();
+  drawPirateAnimation();
+
+  if (flash > 0) {
+    ctx.fillStyle = `rgba(255,255,255,${flash})`;
+    ctx.fillRect(0, 0, W, H);
+  }
+}
+
+function loop(now) {
+  const dt = Math.min(0.04, (now - lastTime) / 1000);
+  lastTime = now;
+  update(dt);
   draw();
-})();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
 </script>
 </body>
 </html>
