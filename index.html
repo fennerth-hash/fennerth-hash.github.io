@@ -55,10 +55,10 @@ let lastTime = performance.now();
 let ambientTime = 0;
 let pointer = { x: W / 2, y: H / 2, inside: false };
 
-let player, enemies, pickups, particles;
+let player, enemies, pickups, particles, projectiles;
 let wave, enemiesLeft, spawnTimer, intermission;
 let elapsed, stamina, xp, level, pendingLevels, offer;
-let effects, stats, chosen;
+let effects, stats, chosen, ownedWeapons, weaponCooldowns;
 let attackCooldown = 0, slashTimer = 0, slashAngle = 0, hitThisSwing;
 let message = '', messageTimer = 0;
 let shake = 0, flash = 0, tokenFx = null;
@@ -79,6 +79,45 @@ const BUFFS = [
   { name: 'Iron Stamina', desc: '+35 max stamina', apply: () => { stats.maxStamina += 35; stamina += 35; } }
 ];
 
+const WEAPONS = [
+  {
+    id: 'newspaper',
+    name: 'Newspaper Toss',
+    desc: 'Auto-throws damaging newspapers',
+    icon: 'N',
+    cooldown: 1.25,
+    damage: 2,
+    speed: 430,
+    radius: 9,
+    maxHits: 1,
+    color: '#f5e6bd'
+  },
+  {
+    id: 'yoyo',
+    name: 'Cane Boomerang',
+    desc: 'Auto-throws a piercing cane',
+    icon: 'Y',
+    cooldown: 2.4,
+    damage: 3,
+    speed: 320,
+    radius: 11,
+    maxHits: 3,
+    color: '#e7b83f'
+  },
+  {
+    id: 'ink',
+    name: 'Ink Blaster',
+    desc: 'Auto-fires fast, piercing ink shots',
+    icon: 'I',
+    cooldown: 1.8,
+    damage: 2,
+    speed: 560,
+    radius: 7,
+    maxHits: 2,
+    color: '#bd8cff'
+  }
+];
+
 const POWERUPS = {
   shield: { color: '#69ddff', icon: 'S', name: 'Shield' },
   speed:  { color: '#ffe36e', icon: 'T', name: 'Turbo' },
@@ -96,6 +135,9 @@ function resetGame() {
   enemies = [];
   pickups = [];
   particles = [];
+  projectiles = [];
+  ownedWeapons = [];
+  weaponCooldowns = {};
   wave = 0;
   enemiesLeft = 0;
   spawnTimer = 0;
@@ -127,6 +169,11 @@ function startWave() {
   spawnTimer = 0.35;
   intermission = 0;
   showMessage(`WAVE ${wave} — HERE THEY COME!`, 2);
+
+  if (wave % 10 === 0) {
+    spawnBoss();
+    showMessage(`TUNG TUNG BOSS — WAVE ${wave}!`, 3);
+  }
 }
 
 function showMessage(text, duration = 1.5) {
@@ -141,9 +188,26 @@ function xpNeeded() {
 function makeOffer() {
   const pool = [...BUFFS];
   const cards = [];
+
   while (cards.length < 3 && pool.length) {
     cards.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
   }
+
+  const availableWeapons = WEAPONS.filter(weapon => !ownedWeapons.includes(weapon.id));
+  if (availableWeapons.length && Math.random() < 0.12) {
+    const weapon = availableWeapons[Math.floor(Math.random() * availableWeapons.length)];
+    const index = Math.floor(Math.random() * cards.length);
+
+    cards[index] = {
+      ...weapon,
+      isWeapon: true,
+      apply: () => {
+        ownedWeapons.push(weapon.id);
+        weaponCooldowns[weapon.id] = 0.35;
+      }
+    };
+  }
+
   return cards;
 }
 
@@ -296,6 +360,18 @@ function spawnEnemy() {
   });
 }
 
+function spawnBoss() {
+  const side = Math.floor(Math.random() * 4);
+  const x = side === 0 ? -50 : side === 1 ? W + 50 : Math.random() * W;
+  const y = side === 2 ? -50 : side === 3 ? H + 50 : Math.random() * H;
+  const hp = 32 + wave * 2;
+
+  enemies.push({
+    x, y, type: 'boss', r: 42, speed: 48,
+    hp, maxHp: hp, color: '#a94f35', xp: 30
+  });
+}
+
 function spawnPowerup(type, x, y) {
   if (!type) {
     const roll = Math.random();
@@ -362,6 +438,63 @@ function hurtPlayer(enemy) {
     state = 'over';
     shake = 12;
   }
+}
+
+function updateWeapons(dt) {
+  for (const id of ownedWeapons) {
+    const weapon = WEAPONS.find(item => item.id === id);
+    weaponCooldowns[id] = Math.max(0, (weaponCooldowns[id] ?? 0) - dt);
+
+    if (weaponCooldowns[id] <= 0 && enemies.length > 0) {
+      const target = enemies.reduce((nearest, enemy) =>
+        Math.hypot(enemy.x - player.x, enemy.y - player.y) <
+        Math.hypot(nearest.x - player.x, nearest.y - player.y) ? enemy : nearest
+      );
+      const angle = Math.atan2(target.y - player.y, target.x - player.x);
+
+      projectiles.push({
+        x: player.x,
+        y: player.y,
+        vx: Math.cos(angle) * weapon.speed,
+        vy: Math.sin(angle) * weapon.speed,
+        life: 1.6,
+        damage: weapon.damage,
+        radius: weapon.radius,
+        maxHits: weapon.maxHits,
+        hits: new Set(),
+        color: weapon.color,
+        icon: weapon.icon
+      });
+
+      weaponCooldowns[id] = weapon.cooldown;
+    }
+  }
+
+  for (const projectile of projectiles) {
+    projectile.x += projectile.vx * dt;
+    projectile.y += projectile.vy * dt;
+    projectile.life -= dt;
+
+    for (const enemy of enemies) {
+      if (enemy.hp <= 0 || projectile.hits.has(enemy)) continue;
+
+      if (Math.hypot(enemy.x - projectile.x, enemy.y - projectile.y) < enemy.r + projectile.radius) {
+        projectile.hits.add(enemy);
+        enemy.hp -= projectile.damage;
+
+        if (enemy.hp <= 0) {
+          gainXP(enemy.xp);
+        }
+
+        if (projectile.hits.size >= projectile.maxHits) break;
+      }
+    }
+  }
+
+  enemies = enemies.filter(enemy => enemy.hp > 0);
+  projectiles = projectiles.filter(projectile =>
+    projectile.life > 0 && projectile.hits.size < projectile.maxHits
+  );
 }
 
 function update(dt) {
@@ -433,10 +566,11 @@ function update(dt) {
       const ex = e.x - player.x, ey = e.y - player.y;
       const distance = Math.hypot(ex, ey);
       const angleToEnemy = Math.atan2(ey, ex);
-      let angleDiff = Math.atan2(
+      const angleDiff = Math.atan2(
         Math.sin(angleToEnemy - slashAngle),
         Math.cos(angleToEnemy - slashAngle)
       );
+
       if (distance < stats.reach + e.r && Math.abs(angleDiff) < 0.95) {
         hitThisSwing.add(e);
         e.hp -= stats.damage;
@@ -444,6 +578,7 @@ function update(dt) {
         e.x += Math.cos(knock) * 45;
         e.y += Math.sin(knock) * 45;
         makeHitParticles(e.x, e.y, e.color);
+
         if (e.hp <= 0) {
           gainXP(e.xp);
           enemies.splice(enemies.indexOf(e), 1);
@@ -456,6 +591,8 @@ function update(dt) {
       if (state === 'over') return;
     }
   }
+
+  updateWeapons(dt);
 
   // Pick up items
   for (const p of pickups) {
@@ -577,7 +714,18 @@ function drawEnemy(e) {
   ctx.translate(e.x, e.y);
   ctx.fillStyle = e.color;
 
-  if (e.type === 'brute') {
+  if (e.type === 'boss') {
+    ctx.beginPath();
+    ctx.arc(0, 0, e.r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#f2d9ba';
+    ctx.fillRect(-15, -8, 7, 7);
+    ctx.fillRect(8, -8, 7, 7);
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 12px Arial';
+    ctx.textAlign = 'center';
+    ctx.fillText('TUNG TUNG', 0, -e.r - 12);
+  } else if (e.type === 'brute') {
     ctx.beginPath();
     ctx.roundRect(-e.r, -e.r, e.r * 2, e.r * 2, 8);
     ctx.fill();
@@ -600,11 +748,25 @@ function drawEnemy(e) {
   ctx.restore();
 
   if (e.maxHp > 1) {
+    const barW = e.type === 'boss' ? 84 : 36;
     ctx.fillStyle = '#333';
-    ctx.fillRect(e.x - 18, e.y - e.r - 11, 36, 4);
+    ctx.fillRect(e.x - barW / 2, e.y - e.r - 11, barW, 5);
     ctx.fillStyle = '#f45b69';
-    ctx.fillRect(e.x - 18, e.y - e.r - 11, 36 * (e.hp / e.maxHp), 4);
+    ctx.fillRect(e.x - barW / 2, e.y - e.r - 11, barW * (e.hp / e.maxHp), 5);
   }
+}
+
+function drawProjectile(p) {
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  ctx.rotate(Math.atan2(p.vy, p.vx));
+  ctx.fillStyle = p.color;
+  ctx.fillRect(-12, -7, 24, 14);
+  ctx.fillStyle = '#201a12';
+  ctx.font = 'bold 10px Arial';
+  ctx.textAlign = 'center';
+  ctx.fillText(p.icon, 0, 4);
+  ctx.restore();
 }
 
 function drawPickup(p) {
@@ -701,11 +863,17 @@ function drawBuffCards() {
     const x = cardX(i);
     ctx.fillStyle = '#1c1d2b';
     ctx.fillRect(x, CARD_Y, CARD_W, CARD_H);
-    ctx.strokeStyle = ['#63d8ff', '#ffbd59', '#c18cff'][i];
+    ctx.strokeStyle = buff.isWeapon ? '#ffe36e' : ['#63d8ff', '#ffbd59', '#c18cff'][i];
     ctx.lineWidth = 3;
     ctx.strokeRect(x, CARD_Y, CARD_W, CARD_H);
 
-    ctx.fillStyle = '#fff';
+    if (buff.isWeapon) {
+      ctx.fillStyle = '#ffe36e';
+      ctx.font = 'bold 13px Arial';
+      ctx.fillText('RARE AUTO WEAPON', x + CARD_W / 2, CARD_Y + 38);
+    }
+
+    ctx.fillStyle = buff.isWeapon ? '#ffe36e' : '#fff';
     ctx.font = 'bold 21px Arial';
     ctx.fillText(buff.name, x + CARD_W / 2, CARD_Y + 70);
     ctx.fillStyle = '#c6c7d2';
@@ -884,6 +1052,7 @@ function draw() {
   drawBackground();
   pickups.forEach(drawPickup);
   enemies.forEach(drawEnemy);
+  projectiles.forEach(drawProjectile);
   if (player) drawPlayer();
 
   for (const p of particles) {
